@@ -15,3 +15,7 @@ dependencies:
   #   # All dependencies of `main` are public by default.
   #   public: true
   espressif/esp_lcd_ili9341: '*'
+  lvgl/lvgl: ^9
+  espressif/esp_lvgl_port: ^2
+  atanisoft/esp_lcd_touch_xpt2046: ^1.0.6
+  espressif/led_strip: ^3

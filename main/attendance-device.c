@@ -23,4 +23,5 @@ void app_main(void) {
   ESP_LOGI(TAG, "PSRAM: %u MB",
            (unsigned)(esp_psram_get_size() / (1024 * 1024)));
   ESP_LOGI(TAG, "Phase 0 OK");
+  board_lcd_test();
 }

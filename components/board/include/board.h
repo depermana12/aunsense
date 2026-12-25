@@ -15,3 +15,5 @@
 #define PIN_I2C_SDA 4
 #define PIN_I2C_SCL 5
 #define PIN_BUZZER 6
+
+void board_lcd_test(void);

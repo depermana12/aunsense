@@ -1,2 +1,2 @@
-idf_component_register(SRCS "atendance-device.c"
+idf_component_register(SRCS "attendance-device.c"
                     INCLUDE_DIRS ".")

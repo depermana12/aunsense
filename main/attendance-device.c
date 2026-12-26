@@ -1,5 +1,6 @@
 #include "board.h"
-#include "driver/gpio.h"
+#include "app_state.h"
+#include "button_input.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "fingerprint.h"
@@ -29,11 +30,9 @@ enum {
   HOLD_SCAN_FAILURE_MS = 1800,
 };
 
-static bool pressed(int pin) { return gpio_get_level(pin) == 0; }
-
 static bool enroll_say(const char *msg) {
   ui_enroll_prompt(s_enrolling_name, msg);
-  return !pressed(PIN_BTN_OUT);
+  return !button_input_pressed(BUTTON_PULANG);
 }
 
 static void enroll_event(unsigned capture, bool done) {
@@ -192,7 +191,7 @@ static bool enrollment_bootstrapping(void) {
 static bool admin_gate(void) {
   ui_message("Tempelkan Jari Admin", "Enroll Sidik Jari");
   for (int waited = 0; waited < 300; waited++) {
-    if (pressed(PIN_BTN_OUT)) {
+    if (button_input_pressed(BUTTON_PULANG)) {
       vTaskDelay(pdMS_TO_TICKS(120));
       return false;
     }
@@ -254,14 +253,14 @@ static void enrollment_menu(void) {
 
     bool selected = false;
     while (1) {
-      if (pressed(PIN_BTN_OUT)) {
+      if (button_input_pressed(BUTTON_PULANG)) {
         vTaskDelay(pdMS_TO_TICKS(120));
         return;
       }
-      if (pressed(PIN_BTN_IN)) {
+      if (button_input_pressed(BUTTON_MASUK)) {
         TickType_t start = xTaskGetTickCount();
         bool sel = false;
-        while (pressed(PIN_BTN_IN)) {
+        while (button_input_pressed(BUTTON_MASUK)) {
           if (xTaskGetTickCount() - start >= pdMS_TO_TICKS(1000)) {
             sel = true;
             break;
@@ -338,11 +337,11 @@ static uint32_t clock_flow(int slot) {
   board_led_set(0, 0, 30);
   ui_confirm(name, entry.employee_id, type == EV_IN);
   for (int i = 0; i < 30; i++) {
-    if (pressed(PIN_BTN_IN)) {
+    if (button_input_pressed(BUTTON_MASUK)) {
       type = EV_IN;
       break;
     }
-    if (pressed(PIN_BTN_OUT)) {
+    if (button_input_pressed(BUTTON_PULANG)) {
       type = EV_OUT;
       break;
     }
@@ -367,12 +366,7 @@ void app_main(void) {
   board_led_init();
   ui_init();
 
-  const gpio_config_t btn = {
-      .pin_bit_mask = (1ULL << PIN_BTN_IN) | (1ULL << PIN_BTN_OUT),
-      .mode = GPIO_MODE_INPUT,
-      .pull_up_en = GPIO_PULLUP_ENABLE,
-  };
-  ESP_ERROR_CHECK(gpio_config(&btn));
+  button_input_init();
   ESP_ERROR_CHECK(storage_init());
   ESP_ERROR_CHECK(roster_init());
 
@@ -380,81 +374,75 @@ void app_main(void) {
     // Keep running: punches stay blocked until SNTP sets a valid time.
     ESP_LOGW(TAG, "RTC invalid at boot; waiting for SNTP");
   }
-  bool sensor_ready = fp_init() == ESP_OK;
-  if (!sensor_ready) {
+  app_state_t state = app_state_transition(
+      APP_STATE_BOOT, fp_init() == ESP_OK ? APP_EVENT_READY : APP_EVENT_SENSOR_ERROR);
+  if (state == APP_STATE_SENSOR_RECOVERY)
     fail("Sensor Error", "Periksa Kabel AS608");
-  }
   ESP_ERROR_CHECK(net_init());
 
+  int matched_slot = -1;
   while (1) {
-    board_led_set(0, 0, 0);
-    if (!sensor_ready) {
-      if (fp_recover() == ESP_OK) {
-        sensor_ready = true;
-        reconcile_awaiting_reports();
-      } else {
+    if (state == APP_STATE_SENSOR_RECOVERY) {
+      if (fp_recover() != ESP_OK) {
         fail("Sensor Error", "Reconectando AS608");
         vTaskDelay(pdMS_TO_TICKS(1000));
         continue;
       }
+      state = app_state_transition(state, APP_EVENT_READY);
+      reconcile_awaiting_reports();
     }
-    reconcile_awaiting_reports();
-    process_pending_deletes();
+    if (state == APP_STATE_IDLE) {
+      board_led_set(0, 0, 0);
+      reconcile_awaiting_reports();
+      process_pending_deletes();
 
-    roster_entry_t missing;
-    if (check_missing_active_templates(&missing)) {
-      char sub[64];
-      snprintf(sub, sizeof(sub), "Slot %d - Perbaiki Di Aunex", missing.slot);
-      board_led_set(30, 20, 0);
-      ui_result(UI_WARN, "Template Hilang", "", sub);
-      vTaskDelay(pdMS_TO_TICKS(HOLD_TEMPLATE_WARNING_MS));
-      drain_finger();
-      continue;
-    }
+      roster_entry_t missing;
+      if (check_missing_active_templates(&missing)) {
+        char sub[64];
+        snprintf(sub, sizeof(sub), "Slot %d - Perbaiki Di Aunex", missing.slot);
+        board_led_set(30, 20, 0);
+        ui_result(UI_WARN, "Template Hilang", "", sub);
+        vTaskDelay(pdMS_TO_TICKS(HOLD_TEMPLATE_WARNING_MS));
+        drain_finger();
+        continue;
+      }
 
-    ui_idle();
-    int id = -1;
-    bool menu_opened = false;
-    TickType_t hold_start = 0;
-    while (id == -1) {
-      if (pressed(PIN_BTN_IN)) {
-        if (hold_start == 0)
-          hold_start = xTaskGetTickCount();
-        if (xTaskGetTickCount() - hold_start >= pdMS_TO_TICKS(3000)) {
-          enrollment_menu(); // hold Masuk 3 s in idle opens the menu
-          menu_opened = true;
+      ui_idle();
+      button_hold_t enroll_hold = {0};
+      while (1) {
+        if (button_input_held(BUTTON_MASUK, 3000, &enroll_hold)) {
+          state = app_state_transition(state, APP_EVENT_ENROLL_REQUEST);
           break;
         }
-      } else {
-        hold_start = 0;
+        int id = fp_search_detected(ui_scanning);
+        if (id >= 0) {
+          matched_slot = id;
+          state = app_state_transition(state, APP_EVENT_FINGER_MATCHED);
+          break;
+        }
+        if (id == -2) {
+          fail("Sensor Error", "Reconectando AS608");
+          state = app_state_transition(state, APP_EVENT_SENSOR_ERROR);
+          break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
       }
-      id = fp_search_detected(ui_scanning);
-      if (id == -2) {
-        sensor_ready = fp_recover() == ESP_OK;
-        fail("Sensor Error", "Reconectando AS608");
-        vTaskDelay(pdMS_TO_TICKS(HOLD_SCAN_FAILURE_MS));
-        break;
-      }
-      vTaskDelay(pdMS_TO_TICKS(100));
-    }
-    if (id == -2)
       continue;
-    if (menu_opened) {
+    }
+    if (state == APP_STATE_ENROLLMENT) {
+      enrollment_menu();
       vTaskDelay(pdMS_TO_TICKS(500));
       ui_idle();
       drain_finger();
+      state = app_state_transition(state, APP_EVENT_FINISHED);
       continue;
     }
-
-    uint32_t hold_ms;
-    if (id >= 0) {
-      hold_ms = clock_flow(id);
-    } else {
-      fail("Jari Tidak Dikenali", "Bersihkan Jari, Lalu Coba Lagi");
-      hold_ms = HOLD_SCAN_FAILURE_MS;
+    if (state == APP_STATE_ATTENDANCE) {
+      uint32_t hold_ms = clock_flow(matched_slot);
+      vTaskDelay(pdMS_TO_TICKS(hold_ms));
+      drain_finger();
+      state = app_state_transition(state, APP_EVENT_FINISHED);
+      continue;
     }
-
-    vTaskDelay(pdMS_TO_TICKS(hold_ms));
-    drain_finger();
   }
 }

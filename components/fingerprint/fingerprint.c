@@ -2,10 +2,16 @@
 #include "board.h"
 #include "driver/uart.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include <string.h>
 
 #define PORT UART_NUM_1
+
+static SemaphoreHandle_t s_lock;
+
+static void lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
+static void unlock(void) { xSemaphoreGive(s_lock); }
 
 // Kirim perintah, kembalikan confirmation code (0 = OK, -1 = tidak ada respons)
 static int xfer(const uint8_t *cmd, size_t n, uint8_t *data, size_t data_len) {
@@ -46,6 +52,9 @@ static int xfer(const uint8_t *cmd, size_t n, uint8_t *data, size_t data_len) {
        len)
 
 esp_err_t fp_init(void) {
+  s_lock = xSemaphoreCreateMutex();
+  if (!s_lock)
+    return ESP_ERR_NO_MEM;
   const uart_config_t cfg = {
       .baud_rate = 57600,
       .data_bits = UART_DATA_8_BITS,
@@ -63,20 +72,49 @@ esp_err_t fp_init(void) {
 }
 
 int fp_count(void) {
+  lock();
   uint8_t d[2];
-  return CMD(d, 2, 0x1D) == 0 ? (d[0] << 8) | d[1] : -1;
+  int n = CMD(d, 2, 0x1D) == 0 ? (d[0] << 8) | d[1] : -1;
+  unlock();
+  return n;
 }
 
 int fp_search(void) {
+  lock();
   int r = CMD(NULL, 0, 0x01);
-  if (r == 0x02)
+  if (r == 0x02) {
+    unlock();
     return -1;
-  if (r != 0 || CMD(NULL, 0, 0x02, 1) != 0)
+  }
+  if (r != 0 || CMD(NULL, 0, 0x02, 1) != 0) {
+    unlock();
     return -2;
+  }
   uint8_t d[4];
-  if (CMD(d, 4, 0x04, 1, 0, 0, 0, 127) != 0)
-    return -2;
-  return (d[0] << 8) | d[1];
+  int id = CMD(d, 4, 0x04, 1, 0, 0, 0, 127) != 0 ? -2 : (d[0] << 8) | d[1];
+  unlock();
+  return id;
+}
+
+bool fp_has(int slot) {
+  lock();
+  bool ok = CMD(NULL, 0, 0x07, 1, slot >> 8, slot & 0xFF) == 0;
+  unlock();
+  return ok;
+}
+
+bool fp_delete(int slot) {
+  lock();
+  bool ok = CMD(NULL, 0, 0x0C, slot >> 8, slot & 0xFF) == 0;
+  unlock();
+  return ok;
+}
+
+bool fp_clear_all(void) {
+  lock();
+  bool ok = CMD(NULL, 0, 0x0D) == 0;
+  unlock();
+  return ok;
 }
 
 static bool wait_finger(bool present) {
@@ -89,16 +127,13 @@ static bool wait_finger(bool present) {
   return false;
 }
 
-bool fp_enroll(int slot, void (*say)(const char *msg)) {
-  say("Tempelkan Jari");
-  if (!wait_finger(true) || CMD(NULL, 0, 0x02, 1) != 0)
-    return false;
-  say("Angkat Jari");
-  if (!wait_finger(false))
-    return false;
-  say("Tempelkan Lagi");
-  if (!wait_finger(true) || CMD(NULL, 0, 0x02, 2) != 0)
-    return false;
-  return CMD(NULL, 0, 0x05) == 0 &&
-         CMD(NULL, 0, 0x06, 1, slot >> 8, slot & 0xFF) == 0;
+bool fp_enroll(int slot, bool (*say)(const char *msg)) {
+  lock();
+  bool ok = say("Tempelkan Jari") && wait_finger(true) &&
+            CMD(NULL, 0, 0x02, 1) == 0 && say("Angkat Jari") &&
+            wait_finger(false) && say("Tempelkan Lagi") && wait_finger(true) &&
+            CMD(NULL, 0, 0x02, 2) == 0 && CMD(NULL, 0, 0x05) == 0 &&
+            CMD(NULL, 0, 0x06, 1, slot >> 8, slot & 0xFF) == 0;
+  unlock();
+  return ok;
 }

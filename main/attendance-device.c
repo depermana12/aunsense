@@ -2,6 +2,7 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "fingerprint.h"
+#include "net.h"
 #include "roster.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -16,8 +17,9 @@ static const char *TAG = "main";
 
 static bool pressed(int pin) { return gpio_get_level(pin) == 0; }
 
-static void enroll_say(const char *msg) {
+static bool enroll_say(const char *msg) {
   ui_message(msg, "Enroll Sidik Jari");
+  return !pressed(PIN_BTN_OUT);
 }
 
 static void fail(const char *title, const char *sub) {
@@ -69,7 +71,8 @@ static void clock_flow(int slot) {
     board_led_set(0, 30, 0);
     ui_result(UI_OK, type == EV_IN ? "Berhasil Masuk" : "Berhasil Pulang", hm,
               name);
-    ui_set_status(false, false, storage_unsynced_count());
+    net_kick();
+    net_refresh_ui_status();
   } else {
     fail("Gagal Menyimpan", "Hubungi Admin");
   }
@@ -88,7 +91,6 @@ void app_main(void) {
   ESP_ERROR_CHECK(gpio_config(&btn));
   ESP_ERROR_CHECK(storage_init());
   ESP_ERROR_CHECK(roster_init());
-  ui_set_status(false, false, storage_unsynced_count());
 
   if (timekeeper_init("") != ESP_OK) {
     // Keep running: punches stay blocked until SNTP sets a valid time.
@@ -98,6 +100,7 @@ void app_main(void) {
     fail("Sensor Error", "Periksa Kabel AS608");
     return;
   }
+  ESP_ERROR_CHECK(net_init());
 
   while (1) {
     board_led_set(0, 0, 0);

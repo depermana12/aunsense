@@ -23,7 +23,7 @@ The device uses a 320 × 240 color LCD with an LVGL interface, two physical butt
 ├── CMakeLists.txt                 ESP-IDF project entry point
 ├── sdkconfig.defaults             Default ESP32-S3, display, network, and memory settings
 ├── version.txt                    Firmware semantic version source
-├── partitions.csv                 OTA app slots, NVS, and LittleFS storage layout
+├── partitions.csv                 OTA slots, NVS, LittleFS, and coredump layout
 ├── dependencies.lock              Resolved ESP-IDF Component Manager dependencies
 ├── main/
 │   └── attendance-device.c        Boot orchestration and main attendance/enrollment loop
@@ -118,7 +118,21 @@ idf.py build
 idf.py -p <PORT> flash monitor
 ```
 
-Replace `<PORT>` with the serial port for the board, such as `COM5` on Windows or `/dev/ttyUSB0` on Linux. The custom partition table includes two 4 MiB OTA application slots and a LittleFS `storage` partition. The configured flash size is 16 MiB. `sdkconfig` is a local generated configuration and is ignored; tracked defaults are in `sdkconfig.defaults`.
+Replace `<PORT>` with the serial port for the board, such as `COM5` on Windows or `/dev/ttyUSB0` on Linux. The custom partition table includes two 4 MiB OTA application slots, a LittleFS `storage` partition, and a 1 MiB flash `coredump` partition. The configured flash size is 16 MiB. `sdkconfig` is a local generated configuration and is ignored; tracked defaults are in `sdkconfig.defaults`.
+
+Current partition table:
+
+| Name | Type | Subtype | Offset | Size |
+| --- | --- | --- | ---: | ---: |
+| `nvs` | data | nvs | `0x009000` | `0x006000` |
+| `otadata` | data | ota | `0x00F000` | `0x002000` |
+| `phy_init` | data | phy | `0x011000` | `0x001000` |
+| `ota_0` | app | ota_0 | `0x020000` | `0x400000` |
+| `ota_1` | app | ota_1 | `0x420000` | `0x400000` |
+| `storage` | data | littlefs | `0x820000` | `0x6E0000` |
+| `coredump` | data | coredump | `0xF00000` | `0x100000` |
+
+Changing from the previous table reduces LittleFS from 8 MiB to 7 MiB and allocates its former top 1 MiB to coredumps. Treat deployment of this table as erasing all locally queued attendance events, cached roster entries, and pending enrollment/deletion reports: the LittleFS partition geometry changes, and the firmware formats it if mounting fails. Sync queues before flashing the new partition table.
 
 ## Provisioning and serial console
 
@@ -170,7 +184,7 @@ The base URL and endpoint paths are compiled into `components/net/sync.c`. API c
 
 - `version.txt` is the single firmware version source. CMake embeds it in the ESP app descriptor; the info screen and event upload read that descriptor.
 - `sdkconfig.defaults` enables ESP32-S3, 16 MiB flash, octal PSRAM, LVGL fonts, HTTPS certificate bundle, SNTP, and the custom partition table.
-- `partitions.csv` allocates NVS, OTA metadata, PHY data, two OTA app slots, and LittleFS storage.
+- `partitions.csv` allocates NVS, OTA metadata, PHY data, two OTA app slots, LittleFS storage, and the coredump partition.
 - Wi-Fi credentials and the device token are saved in NVS; attendance events, roster cache, and enrollment reports are on LittleFS.
 - Event timestamps are stored as UTC epoch seconds. Local display and day-boundary attendance logic use WIB (`TZ=WIB-7`).
 - A 401 response marks the token rejected and pauses sending until `token_set` or a later successful token probe. The screen shows `Token Ditolak` while this state is active.

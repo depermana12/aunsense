@@ -11,6 +11,7 @@
 #include "roster.h"
 #include "storage.h"
 #include "timekeeper.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -194,18 +195,36 @@ static void http_once(const char *method, const char *path, const char *body,
   snprintf(auth, sizeof(auth), "Bearer %s", token);
   esp_http_client_set_header(client, "Authorization", auth);
   esp_http_client_set_header(client, "Accept", "application/json");
+  size_t body_len = body ? strlen(body) : 0;
+  if (body_len > INT_MAX) {
+    res->err = ESP_ERR_INVALID_SIZE;
+    esp_http_client_cleanup(client);
+    return;
+  }
   if (body) {
     esp_http_client_set_header(client, "Content-Type", "application/json");
-    esp_http_client_set_post_field(client, body, strlen(body));
   }
 
-  esp_err_t err = esp_http_client_open(client, 0);
+  esp_err_t err = esp_http_client_open(client, (int)body_len);
   if (err != ESP_OK) {
     res->err = err;
     capture_transport_error(client, res);
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
     return;
+  }
+  size_t body_sent = 0;
+  while (body_sent < body_len) {
+    int written = esp_http_client_write(
+        client, body + body_sent, (int)(body_len - body_sent));
+    if (written <= 0) {
+      res->err = ESP_FAIL;
+      capture_transport_error(client, res);
+      esp_http_client_close(client);
+      esp_http_client_cleanup(client);
+      return;
+    }
+    body_sent += (size_t)written;
   }
   // fetch_headers returns Content-Length (282 here), not ESP_OK, and caches
   // any body bytes delivered alongside the headers for esp_http_client_read.

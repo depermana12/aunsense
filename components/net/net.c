@@ -388,6 +388,7 @@ esp_err_t net_init(void) {
     ESP_LOGW(TAG, "Wi-Fi not provisioned; use wifi_set on the serial console");
 
   register_console();
+  sync_task_start();
   net_refresh_ui_status();
   return ESP_OK;
 }

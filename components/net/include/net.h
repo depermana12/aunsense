@@ -23,3 +23,4 @@ const char *net_device_token(void);
 bool net_wifi_online(void);
 bool net_token_is_rejected(void);
 void net_set_token_rejected(bool rejected);
+void sync_task_start(void);

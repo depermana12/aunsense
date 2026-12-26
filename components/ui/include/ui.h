@@ -10,3 +10,5 @@ void ui_confirm(const char *name, const char *hm, bool suggest_in);
 void ui_progress(int percent);
 void ui_result(ui_tone_t tone, const char *title, const char *big,
                const char *sub);
+// Thread-safe; can be called from the sync task. unsynced < 0 keeps the count.
+void ui_set_status(bool online, bool token_rejected, int unsynced);

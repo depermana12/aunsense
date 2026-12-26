@@ -8,6 +8,7 @@
 #include <time.h>
 
 static i2c_master_dev_handle_t dev;
+static bool s_valid;
 
 static int dec(uint8_t v) { return (v >> 4) * 10 + (v & 0x0F); }
 static uint8_t bcd(int v) { return ((v / 10) << 4) | (v % 10); }
@@ -76,5 +77,26 @@ esp_err_t timekeeper_init(const char *set_local) {
                   dec(r[2] & 0x3F) * 3600 + dec(r[1]) * 60 + dec(r[0]);
   const struct timeval tv = {.tv_sec = epoch};
   settimeofday(&tv, NULL);
+  s_valid = true;
+  return ESP_OK;
+}
+
+bool timekeeper_is_valid(void) { return s_valid; }
+
+esp_err_t timekeeper_set_utc(time_t utc) {
+  struct tm u;
+  gmtime_r(&utc, &u); // the RTC stores UTC
+  const uint8_t w[] = {0x00,        bcd(u.tm_sec),  bcd(u.tm_min), bcd(u.tm_hour),
+                       (uint8_t)(u.tm_wday + 1), bcd(u.tm_mday),  bcd(u.tm_mon + 1),
+                       bcd(u.tm_year % 100)};
+  ESP_RETURN_ON_ERROR(i2c_master_transmit(dev, w, sizeof(w), 100), "rtc", "set-utc");
+  uint8_t st;
+  ESP_RETURN_ON_ERROR(rd(0x0F, &st, 1), "rtc", "status");
+  const uint8_t clr[] = {0x0F, (uint8_t)(st & 0x7F)};
+  ESP_RETURN_ON_ERROR(i2c_master_transmit(dev, clr, 2, 100), "rtc", "clear");
+  const struct timeval tv = {.tv_sec = utc};
+  if (settimeofday(&tv, NULL) != 0)
+    return ESP_FAIL;
+  s_valid = true;
   return ESP_OK;
 }

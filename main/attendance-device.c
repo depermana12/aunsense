@@ -1,5 +1,6 @@
 #include "board.h"
 #include "driver/gpio.h"
+#include "esp_log.h"
 #include "fingerprint.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -9,6 +10,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include <time.h>
+
+static const char *TAG = "main";
 
 static bool pressed(int pin) { return gpio_get_level(pin) == 0; }
 
@@ -22,6 +25,10 @@ static void fail(const char *title, const char *sub) {
 }
 
 static void clock_flow(int slot) {
+  if (!timekeeper_is_valid()) {
+    fail("Waktu Belum Sinkron", "Menunggu SNTP");
+    return;
+  }
   time_t now = time(NULL);
   ev_type_t type = storage_suggest(slot, now);
   char name[24], hm[8];
@@ -74,8 +81,8 @@ void app_main(void) {
   ESP_ERROR_CHECK(storage_init());
 
   if (timekeeper_init("") != ESP_OK) {
-    fail("Jam Belum Diset", "Periksa RTC");
-    return;
+    // Keep running: punches stay blocked until SNTP sets a valid time.
+    ESP_LOGW(TAG, "RTC invalid at boot; waiting for SNTP");
   }
   if (fp_init() != ESP_OK) {
     fail("Sensor Error", "Periksa Kabel AS608");

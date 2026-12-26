@@ -2,6 +2,7 @@
 #include "app_state.h"
 #include "button_input.h"
 #include "esp_heap_caps.h"
+#include "esp_app_desc.h"
 #include "esp_log.h"
 #include "fingerprint.h"
 #include "net.h"
@@ -418,7 +419,12 @@ void app_main(void) {
 
       ui_idle();
       button_hold_t enroll_hold = {0};
+      button_hold_t info_hold = {0};
       while (1) {
+        if (button_input_held(BUTTON_PULANG, 3000, &info_hold)) {
+          state = app_state_transition(state, APP_EVENT_INFO_REQUEST);
+          break;
+        }
         if (button_input_held(BUTTON_MASUK, 3000, &enroll_hold)) {
           state = app_state_transition(state, APP_EVENT_ENROLL_REQUEST);
           break;
@@ -436,6 +442,12 @@ void app_main(void) {
         }
         vTaskDelay(pdMS_TO_TICKS(100));
       }
+      continue;
+    }
+    if (state == APP_STATE_DEVICE_INFO) {
+      ui_device_info(esp_app_get_description()->version);
+      vTaskDelay(pdMS_TO_TICKS(5000));
+      state = app_state_transition(state, APP_EVENT_FINISHED);
       continue;
     }
     if (state == APP_STATE_ENROLLMENT) {

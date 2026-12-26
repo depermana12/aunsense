@@ -3,6 +3,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
+#include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -16,7 +17,6 @@
 
 #define TAG "sync"
 #define BASE_URL "https://aunex-api.aun.co.id"
-#define FW_VERSION "1.0.0"
 #define MAX_BODY (256 * 1024)
 #define TOKEN_RETRY_MS (15 * 60 * 1000u)
 #define BACKOFF_MAX_MS (5 * 60 * 1000u)
@@ -494,7 +494,8 @@ static int upload_events_once(int *progress_out) {
     return CYCLE_OK;
 
   cJSON *root = cJSON_CreateObject();
-  cJSON_AddStringToObject(root, "firmwareVersion", FW_VERSION);
+  cJSON_AddStringToObject(root, "firmwareVersion",
+                          esp_app_get_description()->version);
   cJSON *events = cJSON_CreateArray();
   cJSON_AddItemToObject(root, "events", events);
   for (int i = 0; i < n; i++) {

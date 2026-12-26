@@ -127,6 +127,22 @@ void ui_idle(void) {
   lvgl_port_unlock();
 }
 
+void ui_device_info(const char *version) {
+  lv_obj_t *s = begin();
+  label_w(s, "Info Perangkat", &lv_font_montserrat_20, C_TEXT,
+          LV_ALIGN_TOP_MID, 0, 67, 288);
+  label_w(s, "Aunex Sense", &lv_font_montserrat_14, C_MUTED,
+          LV_ALIGN_TOP_MID, 0, 111, 288);
+  char version_text[64];
+  snprintf(version_text, sizeof(version_text), "Firmware %s",
+           version && version[0] ? version : "unknown");
+  label_w(s, version_text, &lv_font_montserrat_14, C_BLUE,
+          LV_ALIGN_TOP_MID, 0, 139, 288);
+  label_w(s, "Kembali ke standby...", &lv_font_montserrat_14, C_MUTED,
+          LV_ALIGN_TOP_MID, 0, 187, 288);
+  lvgl_port_unlock();
+}
+
 static void finger_icon(lv_obj_t *parent, int x, int y, int size,
                         uint32_t color, uint32_t inactive_color,
                         unsigned layer_count) {

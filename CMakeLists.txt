@@ -3,4 +3,8 @@
 cmake_minimum_required(VERSION 3.22)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(attendance-device)
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/version.txt" APP_VERSION LIMIT_COUNT 1)
+if(NOT APP_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+  message(FATAL_ERROR "version.txt must contain a semantic version like 1.2.3")
+endif()
+project(attendance-device VERSION ${APP_VERSION})

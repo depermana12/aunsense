@@ -14,6 +14,7 @@ The device uses a 320 × 240 color LCD with an LVGL interface, two physical butt
 - Keep local time with an I²C RTC and update it from SNTP after Wi-Fi connects.
 - Show network, queued-event, and rejected-token state on the display.
 - Configure Wi-Fi and the device token through the serial console.
+- Open a device information screen by holding **Pulang** for three seconds.
 
 ## Repository structure
 
@@ -21,6 +22,7 @@ The device uses a 320 × 240 color LCD with an LVGL interface, two physical butt
 .
 ├── CMakeLists.txt                 ESP-IDF project entry point
 ├── sdkconfig.defaults             Default ESP32-S3, display, network, and memory settings
+├── version.txt                    Firmware semantic version source
 ├── partitions.csv                 OTA app slots, NVS, and LittleFS storage layout
 ├── dependencies.lock              Resolved ESP-IDF Component Manager dependencies
 ├── main/
@@ -156,7 +158,7 @@ The firmware uses the fixed HTTPS base URL `https://aunex-api.aun.co.id`. Reques
 
 ### Attendance upload
 
-`POST /api/device/v1/events` sends a batch (up to 50 events initially) with `firmwareVersion` and `events`. Each event contains `eventId`, `employeeId`, `slot`, `type` (`IN` or `OUT`), and `occurredAt` in UTC ISO-8601 form. A successful response must include `results`; result statuses `accepted` and `duplicate` mark an event synced, while `rejected` stores its reason and retains it locally.
+`POST /api/device/v1/events` sends a batch (up to 50 events initially) with `firmwareVersion` and `events`. `firmwareVersion` comes from `version.txt` through the ESP app descriptor. Each event contains `eventId`, `employeeId`, `slot`, `type` (`IN` or `OUT`), and `occurredAt` in UTC ISO-8601 form. A successful response must include `results`; result statuses `accepted` and `duplicate` mark an event synced, while `rejected` stores its reason and retains it locally.
 
 ### Enrollment result
 
@@ -166,6 +168,7 @@ The base URL and endpoint paths are compiled into `components/net/sync.c`. API c
 
 ## Configuration and implementation notes
 
+- `version.txt` is the single firmware version source. CMake embeds it in the ESP app descriptor; the info screen and event upload read that descriptor.
 - `sdkconfig.defaults` enables ESP32-S3, 16 MiB flash, octal PSRAM, LVGL fonts, HTTPS certificate bundle, SNTP, and the custom partition table.
 - `partitions.csv` allocates NVS, OTA metadata, PHY data, two OTA app slots, and LittleFS storage.
 - Wi-Fi credentials and the device token are saved in NVS; attendance events, roster cache, and enrollment reports are on LittleFS.

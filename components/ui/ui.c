@@ -190,6 +190,26 @@ void ui_result(ui_tone_t tone, const char *title, const char *big,
   lvgl_port_unlock();
 }
 
+void ui_menu(const char *name, const char *employee_id, int slot, int index,
+             int total) {
+  lv_obj_t *s = begin();
+  label_w(s, "Enroll Sidik Jari", &lv_font_montserrat_14, MUTED, LV_ALIGN_TOP_MID,
+          0, 44, 280);
+  label_w(s, name, &lv_font_montserrat_20, TEXT, LV_ALIGN_TOP_MID, 0, 68, 280);
+  label_w(s, employee_id, &lv_font_montserrat_14, MUTED, LV_ALIGN_TOP_MID, 0, 102,
+          280);
+  char slotline[40];
+  snprintf(slotline, sizeof(slotline), "Slot %d - %d/%d", slot, index, total);
+  label_w(s, slotline, &lv_font_montserrat_14, TEXT, LV_ALIGN_TOP_MID, 0, 126, 280);
+  label_w(s, "Masuk: Berikutnya", &lv_font_montserrat_14, TEXT, LV_ALIGN_TOP_MID, 0,
+          156, 280);
+  label_w(s, "Tahan Masuk: Pilih", &lv_font_montserrat_14, TEXT, LV_ALIGN_TOP_MID, 0,
+          180, 280);
+  label_w(s, "Pulang: Kembali", &lv_font_montserrat_14, MUTED, LV_ALIGN_TOP_MID, 0,
+          204, 280);
+  lvgl_port_unlock();
+}
+
 void ui_set_status(bool online, bool token_rejected, int unsynced) {
   s_online = online;
   s_token_rejected = token_rejected;

@@ -12,3 +12,5 @@ void ui_result(ui_tone_t tone, const char *title, const char *big,
                const char *sub);
 // Thread-safe; can be called from the sync task. unsynced < 0 keeps the count.
 void ui_set_status(bool online, bool token_rejected, int unsynced);
+void ui_menu(const char *name, const char *employee_id, int slot, int index,
+             int total);

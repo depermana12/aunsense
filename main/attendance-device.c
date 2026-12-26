@@ -1,5 +1,6 @@
 #include "board.h"
 #include "driver/gpio.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "fingerprint.h"
 #include "net.h"
@@ -11,6 +12,7 @@
 #include "ui.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 static const char *TAG = "main";
@@ -25,6 +27,207 @@ static bool enroll_say(const char *msg) {
 static void fail(const char *title, const char *sub) {
   board_led_set(30, 0, 0);
   ui_result(UI_ERROR, title, "", sub);
+}
+
+// Single-threaded main scratch (128 entries do not fit the main task stack).
+static roster_entry_t *entries_scratch(void) {
+  static roster_entry_t *buf;
+  if (!buf) {
+    buf = heap_caps_malloc(sizeof(roster_entry_t) * 128,
+                           MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf)
+      buf = malloc(sizeof(roster_entry_t) * 128);
+  }
+  return buf;
+}
+
+static void drain_finger(void) {
+  while (fp_search() != -1)
+    vTaskDelay(pdMS_TO_TICKS(200));
+}
+
+// Deletes templates for pending_delete rows, then persists the report.
+// An already-empty slot counts as success. Rows with a queued report are
+// excluded by roster_pending_deletes().
+static void process_pending_deletes(void) {
+  roster_entry_t *buf = entries_scratch();
+  if (!buf)
+    return;
+  int n = roster_pending_deletes(buf, 128);
+  for (int i = 0; i < n; i++) {
+    bool ok = !fp_has(buf[i].slot) || fp_delete(buf[i].slot);
+    if (!report_exists(buf[i].slot, buf[i].employee_id))
+      report_add(buf[i].slot, buf[i].employee_id, REPORT_DELETED, ok);
+    ESP_LOGI(TAG, "pending_delete slot=%d emp=%s ok=%d", buf[i].slot,
+             buf[i].employee_id, ok);
+  }
+  if (n > 0) {
+    net_kick();
+    net_refresh_ui_status();
+  }
+}
+
+// A reboot between fp_enroll success and report_finish must not lose the
+// report: resolve awaiting reports by probing the sensor at boot.
+static void reconcile_awaiting_reports(void) {
+  report_t buf[32];
+  int n = report_awaiting(buf, 32);
+  for (int i = 0; i < n; i++) {
+    bool ok = buf[i].action == REPORT_ENROLLED ? fp_has(buf[i].slot)
+                                               : !fp_has(buf[i].slot);
+    report_finish(buf[i].slot, buf[i].action, ok);
+    ESP_LOGI(TAG, "reconciled awaiting report slot=%d ok=%d", buf[i].slot, ok);
+  }
+}
+
+// Once per roster version: log active rows whose template is missing from
+// the sensor and surface the first one. Recovery is revoke + reassign.
+static bool check_missing_active_templates(roster_entry_t *first_missing) {
+  static uint32_t seen_version = UINT32_MAX;
+  uint32_t v = roster_version();
+  if (v == seen_version)
+    return false;
+  seen_version = v;
+  roster_entry_t *buf = entries_scratch();
+  if (!buf)
+    return false;
+  int n = roster_active(buf, 128);
+  bool any = false;
+  for (int i = 0; i < n; i++) {
+    if (!fp_has(buf[i].slot)) {
+      ESP_LOGW(TAG,
+               "active template missing slot=%d emp=%s; recovery: revoke + "
+               "reassign in Aunex",
+               buf[i].slot, buf[i].employee_id);
+      if (!any)
+        *first_missing = buf[i];
+      any = true;
+    }
+  }
+  return any;
+}
+
+static bool any_active_admin_template(void) {
+  roster_entry_t *buf = entries_scratch();
+  if (!buf)
+    return false;
+  int n = roster_active(buf, 128);
+  for (int i = 0; i < n; i++) {
+    if (buf[i].is_admin && fp_has(buf[i].slot))
+      return true;
+  }
+  return false;
+}
+
+// Bootstrap applies when no active admin has a template in the sensor
+// (cleared/replaced sensor must not lock us out), while an admin is
+// pending_enroll. In bootstrap only pending admin rows are listed.
+static bool enrollment_bootstrapping(void) {
+  return !any_active_admin_template() && roster_has_pending_admin();
+}
+
+static bool admin_gate(void) {
+  ui_message("Tempelkan Jari Admin", "Enroll Sidik Jari");
+  for (int waited = 0; waited < 300; waited++) {
+    if (pressed(PIN_BTN_OUT)) {
+      vTaskDelay(pdMS_TO_TICKS(120));
+      return false;
+    }
+    int id = fp_search();
+    if (id >= 0) {
+      roster_entry_t entry;
+      if (roster_find_by_slot((uint16_t)id, &entry) && entry.is_admin &&
+          entry.status == ROSTER_ACTIVE)
+        return true;
+      fail("Bukan Admin", "Hanya Admin Perangkat");
+      vTaskDelay(pdMS_TO_TICKS(1800));
+      return false;
+    }
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+  fail("Waktu Habis", "Coba Lagi");
+  vTaskDelay(pdMS_TO_TICKS(1800));
+  return false;
+}
+
+static void enrollment_menu(void) {
+  roster_entry_t *buf = entries_scratch();
+  if (!buf)
+    return;
+  bool bootstrap = enrollment_bootstrapping();
+  bool admins_only = bootstrap;
+  if (roster_pending_enroll(buf, 128, admins_only) == 0) {
+    ui_message("Tidak Ada Enrollment", "");
+    vTaskDelay(pdMS_TO_TICKS(1800));
+    return;
+  }
+  if (bootstrap) {
+    ui_message("Mode Admin Pertama", "Enroll Admin Pertama");
+    vTaskDelay(pdMS_TO_TICKS(1800));
+  } else if (!admin_gate()) {
+    return;
+  }
+
+  int idx = 0;
+  while (1) {
+    int n = roster_pending_enroll(buf, 128, admins_only);
+    if (n == 0) {
+      ui_message("Selesai", "Tidak Ada Enrollment");
+      vTaskDelay(pdMS_TO_TICKS(1500));
+      return;
+    }
+    if (idx >= n)
+      idx = n - 1;
+    if (idx < 0)
+      idx = 0;
+    roster_entry_t *e = &buf[idx];
+    ui_menu(e->display_name, e->employee_id, e->slot, idx + 1, n);
+
+    bool selected = false;
+    while (1) {
+      if (pressed(PIN_BTN_OUT)) {
+        vTaskDelay(pdMS_TO_TICKS(120));
+        return;
+      }
+      if (pressed(PIN_BTN_IN)) {
+        TickType_t start = xTaskGetTickCount();
+        bool sel = false;
+        while (pressed(PIN_BTN_IN)) {
+          if (xTaskGetTickCount() - start >= pdMS_TO_TICKS(1000)) {
+            sel = true;
+            break;
+          }
+          vTaskDelay(pdMS_TO_TICKS(50));
+        }
+        if (sel) {
+          selected = true;
+          break;
+        }
+        idx = (idx + 1) % n; // tap Masuk = next
+        vTaskDelay(pdMS_TO_TICKS(120));
+        break;
+      }
+      vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    if (!selected)
+      continue;
+
+    // Persist the awaiting report BEFORE enrolling; the template is saved
+    // in the sensor by fp_enroll, then the report is finished (persisted
+    // ready) before it can be sent. A reboot in between is reconciled at
+    // boot by probing the sensor. Rows with a queued report are excluded
+    // from the next listing.
+    report_begin_enroll(e->slot, e->employee_id);
+    if (fp_has(e->slot))
+      fp_delete(e->slot); // stale template at the server-assigned slot
+    bool ok = fp_enroll(e->slot, enroll_say);
+    report_finish(e->slot, REPORT_ENROLLED, ok);
+    net_kick();
+    net_refresh_ui_status();
+    ui_result(ok ? UI_OK : UI_ERROR, ok ? "Enroll Berhasil" : "Enroll Gagal", "",
+              ok ? e->display_name : "Coba Lagi");
+    vTaskDelay(pdMS_TO_TICKS(2000));
+  }
 }
 
 static void clock_flow(int slot) {
@@ -100,23 +303,47 @@ void app_main(void) {
     fail("Sensor Error", "Periksa Kabel AS608");
     return;
   }
+  reconcile_awaiting_reports();
   ESP_ERROR_CHECK(net_init());
 
   while (1) {
     board_led_set(0, 0, 0);
+    process_pending_deletes();
+
+    roster_entry_t missing;
+    if (check_missing_active_templates(&missing)) {
+      char sub[64];
+      snprintf(sub, sizeof(sub), "Slot %d - Perbaiki Di Aunex", missing.slot);
+      board_led_set(30, 20, 0);
+      ui_result(UI_WARN, "Template Hilang", "", sub);
+      vTaskDelay(pdMS_TO_TICKS(1800));
+      drain_finger();
+      continue;
+    }
+
     ui_idle();
     int id = -1;
+    bool menu_opened = false;
+    TickType_t hold_start = 0;
     while (id == -1) {
-      if (pressed(PIN_BTN_IN) && pressed(PIN_BTN_OUT)) {
-        int slot = fp_count();
-        bool ok = slot >= 0 && fp_enroll(slot, enroll_say);
-        ui_result(ok ? UI_OK : UI_ERROR,
-                  ok ? "Enroll Berhasil" : "Enroll Gagal", "", "");
-        vTaskDelay(pdMS_TO_TICKS(2000));
-        ui_idle();
+      if (pressed(PIN_BTN_IN)) {
+        if (hold_start == 0)
+          hold_start = xTaskGetTickCount();
+        if (xTaskGetTickCount() - hold_start >= pdMS_TO_TICKS(3000)) {
+          enrollment_menu(); // hold Masuk 3 s in idle opens the menu
+          menu_opened = true;
+          break;
+        }
+      } else {
+        hold_start = 0;
       }
       id = fp_search();
       vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    if (menu_opened) {
+      vTaskDelay(pdMS_TO_TICKS(500));
+      drain_finger();
+      continue;
     }
 
     if (id >= 0)
@@ -125,7 +352,6 @@ void app_main(void) {
       fail("Jari Tidak Dikenali", "Bersihkan Jari, Lalu Coba Lagi");
 
     vTaskDelay(pdMS_TO_TICKS(1800));
-    while (fp_search() != -1)
-      vTaskDelay(pdMS_TO_TICKS(200));
+    drain_finger();
   }
 }

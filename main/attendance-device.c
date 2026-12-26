@@ -237,6 +237,7 @@ static void enrollment_menu(void) {
   }
 
   int idx = 0;
+  TickType_t last_activity = xTaskGetTickCount();
   while (1) {
     int n = roster_pending_enroll(buf, 128, admins_only);
     if (n == 0) {
@@ -250,15 +251,18 @@ static void enrollment_menu(void) {
       idx = 0;
     roster_entry_t *e = &buf[idx];
     ui_menu(e->display_name, e->employee_id, e->slot, idx + 1, n);
+    last_activity = xTaskGetTickCount();
 
     bool selected = false;
     while (1) {
       if (button_input_pressed(BUTTON_PULANG)) {
+        last_activity = xTaskGetTickCount();
         vTaskDelay(pdMS_TO_TICKS(120));
         return;
       }
       if (button_input_pressed(BUTTON_MASUK)) {
         TickType_t start = xTaskGetTickCount();
+        last_activity = start;
         bool sel = false;
         while (button_input_pressed(BUTTON_MASUK)) {
           if (xTaskGetTickCount() - start >= pdMS_TO_TICKS(1000)) {
@@ -274,6 +278,11 @@ static void enrollment_menu(void) {
         idx = (idx + 1) % n; // tap Masuk = next
         vTaskDelay(pdMS_TO_TICKS(120));
         break;
+      }
+      if (xTaskGetTickCount() - last_activity >= pdMS_TO_TICKS(30000)) {
+        ui_message("Waktu Habis", "Menu Ditutup");
+        vTaskDelay(pdMS_TO_TICKS(HOLD_ENROLL_NOTICE_MS));
+        return;
       }
       vTaskDelay(pdMS_TO_TICKS(50));
     }

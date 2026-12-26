@@ -1,14 +1,17 @@
 #include "fingerprint.h"
 #include "board.h"
 #include "driver/uart.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include <string.h>
 
 #define PORT UART_NUM_1
+#define TAG "fingerprint"
 
 static SemaphoreHandle_t s_lock;
+static int s_last_confirmation_code = -2;
 
 static void lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_lock); }
@@ -27,24 +30,33 @@ static int xfer(const uint8_t *cmd, size_t n, uint8_t *data, size_t data_len) {
   uart_write_bytes(PORT, tx, n + 11);
 
   uint8_t h[9], body[40];
-  if (uart_read_bytes(PORT, h, 9, pdMS_TO_TICKS(1000)) != 9)
+  if (uart_read_bytes(PORT, h, 9, pdMS_TO_TICKS(1000)) != 9) {
+    s_last_confirmation_code = -1;
     return -1;
+  }
   int len = (h[7] << 8) | h[8];
   if (h[0] != 0xEF || h[1] != 0x01 || h[6] != 0x07 || len < 3 ||
-      len > (int)sizeof(body))
+      len > (int)sizeof(body)) {
+    s_last_confirmation_code = -1;
     return -1;
-  if (uart_read_bytes(PORT, body, len, pdMS_TO_TICKS(1000)) != len)
+  }
+  if (uart_read_bytes(PORT, body, len, pdMS_TO_TICKS(1000)) != len) {
+    s_last_confirmation_code = -1;
     return -1;
+  }
 
   uint16_t check = 0x07 + h[7] + h[8];
   for (int i = 0; i < len - 2; i++)
     check += body[i];
-  if (check != ((body[len - 2] << 8) | body[len - 1]))
+  if (check != ((body[len - 2] << 8) | body[len - 1])) {
+    s_last_confirmation_code = -1;
     return -1;
+  }
 
   if (data && (int)data_len <= len - 3)
     memcpy(data, &body[1], data_len);
-  return body[0];
+  s_last_confirmation_code = body[0];
+  return s_last_confirmation_code;
 }
 
 #define CMD(data, len, ...)                                                    \
@@ -79,14 +91,20 @@ int fp_count(void) {
   return n;
 }
 
-int fp_search(void) {
+int fp_search_detected(void (*on_detected)(void)) {
   lock();
   int r = CMD(NULL, 0, 0x01);
   if (r == 0x02) {
     unlock();
     return -1;
   }
-  if (r != 0 || CMD(NULL, 0, 0x02, 1) != 0) {
+  if (r != 0) {
+    unlock();
+    return -2;
+  }
+  if (on_detected)
+    on_detected();
+  if (CMD(NULL, 0, 0x02, 1) != 0) {
     unlock();
     return -2;
   }
@@ -95,6 +113,8 @@ int fp_search(void) {
   unlock();
   return id;
 }
+
+int fp_search(void) { return fp_search_detected(NULL); }
 
 bool fp_has(int slot) {
   lock();
@@ -127,13 +147,58 @@ static bool wait_finger(bool present) {
   return false;
 }
 
-bool fp_enroll(int slot, bool (*say)(const char *msg)) {
+bool fp_enroll_with_events(int slot, bool (*say)(const char *msg),
+                           fp_enroll_event_cb_t on_event) {
   lock();
-  bool ok = say("Tempelkan Jari") && wait_finger(true) &&
-            CMD(NULL, 0, 0x02, 1) == 0 && say("Angkat Jari") &&
-            wait_finger(false) && say("Tempelkan Lagi") && wait_finger(true) &&
-            CMD(NULL, 0, 0x02, 2) == 0 && CMD(NULL, 0, 0x05) == 0 &&
-            CMD(NULL, 0, 0x06, 1, slot >> 8, slot & 0xFF) == 0;
+  bool ok = false;
+  const char *failed_step = NULL;
+#define ENROLL_CHECK(step, expression)                                        \
+  do {                                                                         \
+    s_last_confirmation_code = -2;                                             \
+    if (!(expression)) {                                                       \
+      failed_step = step;                                                     \
+      goto enroll_done;                                                        \
+    }                                                                          \
+  } while (0)
+
+  ENROLL_CHECK("prompt_first", say("Tempelkan Jari"));
+  ENROLL_CHECK("detect_first", wait_finger(true));
+  ENROLL_CHECK("capture_first", CMD(NULL, 0, 0x02, 1) == 0);
+  if (on_event)
+    on_event(1, false);
+  ENROLL_CHECK("prompt_release_first", say("Lepaskan Jari"));
+  ENROLL_CHECK("release_first", wait_finger(false));
+  ENROLL_CHECK("prompt_second", say("Tempelkan Lagi"));
+  ENROLL_CHECK("detect_second", wait_finger(true));
+  ENROLL_CHECK("capture_second", CMD(NULL, 0, 0x02, 2) == 0);
+  if (on_event)
+    on_event(2, false);
+  ENROLL_CHECK("create_model", CMD(NULL, 0, 0x05) == 0);
+  ENROLL_CHECK("store_template", CMD(NULL, 0, 0x06, 1, slot >> 8,
+                                      slot & 0xFF) == 0);
+  ok = true;
+  if (on_event)
+    on_event(2, true);
+
+enroll_done:
+  if (failed_step) {
+    if (s_last_confirmation_code >= 0)
+      ESP_LOGW(TAG, "enroll slot=%d failed step=%s confirmation=0x%02x", slot,
+               failed_step, s_last_confirmation_code);
+    else if (s_last_confirmation_code == -1)
+      ESP_LOGW(TAG,
+               "enroll slot=%d failed step=%s confirmation=unavailable "
+               "(UART/packet error)",
+               slot, failed_step);
+    else
+      ESP_LOGW(TAG, "enroll slot=%d failed step=%s confirmation=not-issued",
+               slot, failed_step);
+  }
+#undef ENROLL_CHECK
   unlock();
   return ok;
+}
+
+bool fp_enroll(int slot, bool (*say)(const char *msg)) {
+  return fp_enroll_with_events(slot, say, NULL);
 }

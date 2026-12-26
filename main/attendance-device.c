@@ -16,12 +16,31 @@
 #include <time.h>
 
 static const char *TAG = "main";
+static const char *s_enrolling_name;
+
+enum {
+  HOLD_ADMIN_ERROR_MS = 1800,
+  HOLD_ENROLL_NOTICE_MS = 1800,
+  HOLD_ENROLL_RESULT_MS = 2000,
+  HOLD_TEMPLATE_WARNING_MS = 1800,
+  HOLD_CLOCK_ERROR_MS = 1800,
+  HOLD_DUPLICATE_MS = 1800,
+  HOLD_PUNCH_RESULT_MS = 3400,
+  HOLD_SCAN_FAILURE_MS = 1800,
+};
 
 static bool pressed(int pin) { return gpio_get_level(pin) == 0; }
 
 static bool enroll_say(const char *msg) {
-  ui_message(msg, "Enroll Sidik Jari");
+  ui_enroll_prompt(s_enrolling_name, msg);
   return !pressed(PIN_BTN_OUT);
+}
+
+static void enroll_event(unsigned capture, bool done) {
+  if (done)
+    ui_enroll_done();
+  else
+    ui_enroll_capture(capture);
 }
 
 static void fail(const char *title, const char *sub) {
@@ -42,8 +61,14 @@ static roster_entry_t *entries_scratch(void) {
 }
 
 static void drain_finger(void) {
-  while (fp_search() != -1)
+  // A sensor communication/search error must not trap the UI here forever.
+  // Let the next idle iteration redraw even if the finger state is unclear.
+  for (int i = 0; i < 10; i++) {
+    int id = fp_search();
+    if (id == -1 || id < -1)
+      return;
     vTaskDelay(pdMS_TO_TICKS(200));
+  }
 }
 
 // Deletes templates for pending_delete rows, then persists the report.
@@ -62,7 +87,7 @@ static void process_pending_deletes(void) {
              buf[i].employee_id, ok);
   }
   if (n > 0) {
-    net_kick();
+    net_kick_queue();
     net_refresh_ui_status();
   }
 }
@@ -140,13 +165,13 @@ static bool admin_gate(void) {
           entry.status == ROSTER_ACTIVE)
         return true;
       fail("Bukan Admin", "Hanya Admin Perangkat");
-      vTaskDelay(pdMS_TO_TICKS(1800));
+      vTaskDelay(pdMS_TO_TICKS(HOLD_ADMIN_ERROR_MS));
       return false;
     }
     vTaskDelay(pdMS_TO_TICKS(100));
   }
   fail("Waktu Habis", "Coba Lagi");
-  vTaskDelay(pdMS_TO_TICKS(1800));
+  vTaskDelay(pdMS_TO_TICKS(HOLD_ADMIN_ERROR_MS));
   return false;
 }
 
@@ -158,12 +183,12 @@ static void enrollment_menu(void) {
   bool admins_only = bootstrap;
   if (roster_pending_enroll(buf, 128, admins_only) == 0) {
     ui_message("Tidak Ada Enrollment", "");
-    vTaskDelay(pdMS_TO_TICKS(1800));
+    vTaskDelay(pdMS_TO_TICKS(HOLD_ENROLL_NOTICE_MS));
     return;
   }
   if (bootstrap) {
     ui_message("Mode Admin Pertama", "Enroll Admin Pertama");
-    vTaskDelay(pdMS_TO_TICKS(1800));
+    vTaskDelay(pdMS_TO_TICKS(HOLD_ENROLL_NOTICE_MS));
   } else if (!admin_gate()) {
     return;
   }
@@ -173,7 +198,7 @@ static void enrollment_menu(void) {
     int n = roster_pending_enroll(buf, 128, admins_only);
     if (n == 0) {
       ui_message("Selesai", "Tidak Ada Enrollment");
-      vTaskDelay(pdMS_TO_TICKS(1500));
+      vTaskDelay(pdMS_TO_TICKS(HOLD_ENROLL_NOTICE_MS));
       return;
     }
     if (idx >= n)
@@ -220,26 +245,27 @@ static void enrollment_menu(void) {
     report_begin_enroll(e->slot, e->employee_id);
     if (fp_has(e->slot))
       fp_delete(e->slot); // stale template at the server-assigned slot
-    bool ok = fp_enroll(e->slot, enroll_say);
+    s_enrolling_name = e->display_name;
+    bool ok = fp_enroll_with_events(e->slot, enroll_say, enroll_event);
     report_finish(e->slot, REPORT_ENROLLED, ok);
-    net_kick();
+    net_kick_queue();
     net_refresh_ui_status();
-    ui_result(ok ? UI_OK : UI_ERROR, ok ? "Enroll Berhasil" : "Enroll Gagal", "",
-              ok ? e->display_name : "Coba Lagi");
-    vTaskDelay(pdMS_TO_TICKS(2000));
+    if (!ok)
+      ui_result(UI_ERROR, "Enroll Gagal", "", "Coba Lagi");
+    vTaskDelay(pdMS_TO_TICKS(HOLD_ENROLL_RESULT_MS));
   }
 }
 
-static void clock_flow(int slot) {
+static uint32_t clock_flow(int slot) {
   if (!timekeeper_is_valid()) {
     fail("Waktu Belum Sinkron", "Menunggu SNTP");
-    return;
+    return HOLD_CLOCK_ERROR_MS;
   }
   roster_entry_t entry;
   if (!roster_find_by_slot((uint16_t)slot, &entry) ||
       entry.status != ROSTER_ACTIVE) {
     fail("Tidak Terdaftar", "Hubungi Admin");
-    return;
+    return HOLD_CLOCK_ERROR_MS;
   }
   time_t now = time(NULL);
   ev_type_t type = storage_suggest(entry.employee_id, now);
@@ -252,11 +278,11 @@ static void clock_flow(int slot) {
   if (type == EV_NONE) {
     board_led_set(30, 20, 0);
     ui_result(UI_WARN, "Sudah Tercatat", "", "Coba Lagi Dalam 2 Menit");
-    return;
+    return HOLD_DUPLICATE_MS;
   }
 
   board_led_set(0, 0, 30);
-  ui_confirm(name, hm, type == EV_IN);
+  ui_confirm(name, entry.employee_id, type == EV_IN);
   for (int i = 0; i < 30; i++) {
     if (pressed(PIN_BTN_IN)) {
       type = EV_IN;
@@ -272,12 +298,13 @@ static void clock_flow(int slot) {
 
   if (storage_add(entry.employee_id, (uint16_t)slot, type)) {
     board_led_set(0, 30, 0);
-    ui_result(UI_OK, type == EV_IN ? "Berhasil Masuk" : "Berhasil Pulang", hm,
-              name);
-    net_kick();
+    ui_punch_result(type == EV_IN, name, entry.employee_id, hm);
+    net_kick_queue();
     net_refresh_ui_status();
+    return HOLD_PUNCH_RESULT_MS;
   } else {
     fail("Gagal Menyimpan", "Hubungi Admin");
+    return HOLD_CLOCK_ERROR_MS;
   }
 }
 
@@ -316,7 +343,7 @@ void app_main(void) {
       snprintf(sub, sizeof(sub), "Slot %d - Perbaiki Di Aunex", missing.slot);
       board_led_set(30, 20, 0);
       ui_result(UI_WARN, "Template Hilang", "", sub);
-      vTaskDelay(pdMS_TO_TICKS(1800));
+      vTaskDelay(pdMS_TO_TICKS(HOLD_TEMPLATE_WARNING_MS));
       drain_finger();
       continue;
     }
@@ -337,21 +364,25 @@ void app_main(void) {
       } else {
         hold_start = 0;
       }
-      id = fp_search();
+      id = fp_search_detected(ui_scanning);
       vTaskDelay(pdMS_TO_TICKS(100));
     }
     if (menu_opened) {
       vTaskDelay(pdMS_TO_TICKS(500));
+      ui_idle();
       drain_finger();
       continue;
     }
 
-    if (id >= 0)
-      clock_flow(id);
-    else
+    uint32_t hold_ms;
+    if (id >= 0) {
+      hold_ms = clock_flow(id);
+    } else {
       fail("Jari Tidak Dikenali", "Bersihkan Jari, Lalu Coba Lagi");
+      hold_ms = HOLD_SCAN_FAILURE_MS;
+    }
 
-    vTaskDelay(pdMS_TO_TICKS(1800));
+    vTaskDelay(pdMS_TO_TICKS(hold_ms));
     drain_finger();
   }
 }

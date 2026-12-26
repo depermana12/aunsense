@@ -1,0 +1,1795 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <title>Aunex Sense Screens</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        margin: 0;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes ripple {
+        from {
+          transform: scale(1);
+          opacity: 0.8;
+        }
+        to {
+          transform: scale(1.35);
+          opacity: 0;
+        }
+      }
+      @keyframes pop {
+        from {
+          transform: scale(0.6);
+          opacity: 0;
+        }
+        70% {
+          transform: scale(1.08);
+        }
+      }
+      @keyframes glow {
+        50% {
+          opacity: 0.82;
+        }
+      }
+      @keyframes shake {
+        25% {
+          transform: translateX(-7px);
+        }
+        75% {
+          transform: translateX(7px);
+        }
+      }
+      @keyframes try {
+        0%,
+        40% {
+          opacity: 1;
+        }
+        46%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes sweep {
+        to {
+          transform: translateY(100px);
+        }
+      }
+      @keyframes fail {
+        0%,
+        42% {
+          opacity: 0;
+          transform: none;
+        }
+        48% {
+          opacity: 1;
+          transform: translateX(-10px);
+        }
+        53% {
+          transform: translateX(9px);
+        }
+        58% {
+          transform: translateX(-5px);
+        }
+        63%,
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes chk {
+        0%,
+        30% {
+          opacity: 1;
+        }
+        36%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes draw {
+        from {
+          stroke-dashoffset: 60;
+        }
+        14%,
+        100% {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes prof {
+        0%,
+        32% {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        42%,
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+        }
+      }
+      body {
+        margin: 0;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes ripple {
+        from {
+          transform: scale(1);
+          opacity: 0.8;
+        }
+        to {
+          transform: scale(1.35);
+          opacity: 0;
+        }
+      }
+      @keyframes pop {
+        from {
+          transform: scale(0.6);
+          opacity: 0;
+        }
+        70% {
+          transform: scale(1.08);
+        }
+      }
+      @keyframes glow {
+        50% {
+          opacity: 0.82;
+        }
+      }
+      @keyframes shake {
+        25% {
+          transform: translateX(-7px);
+        }
+        75% {
+          transform: translateX(7px);
+        }
+      }
+      @keyframes try {
+        0%,
+        40% {
+          opacity: 1;
+        }
+        46%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes sweep {
+        to {
+          transform: translateY(100px);
+        }
+      }
+      @keyframes fail {
+        0%,
+        42% {
+          opacity: 0;
+          transform: none;
+        }
+        48% {
+          opacity: 1;
+          transform: translateX(-10px);
+        }
+        53% {
+          transform: translateX(9px);
+        }
+        58% {
+          transform: translateX(-5px);
+        }
+        63%,
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes chk {
+        0%,
+        30% {
+          opacity: 1;
+        }
+        36%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes draw {
+        from {
+          stroke-dashoffset: 60;
+        }
+        14%,
+        100% {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes prof {
+        0%,
+        32% {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        42%,
+        100% {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes r0 {
+        0%,
+        3% {
+          stroke: #262b33;
+        }
+        8%,
+        68% {
+          stroke: #5b9bff;
+        }
+        72%,
+        100% {
+          stroke: #34d399;
+        }
+      }
+      @keyframes r1 {
+        0%,
+        6% {
+          stroke: #262b33;
+        }
+        11%,
+        68% {
+          stroke: #5b9bff;
+        }
+        72%,
+        100% {
+          stroke: #34d399;
+        }
+      }
+      @keyframes r2 {
+        0%,
+        9% {
+          stroke: #262b33;
+        }
+        14%,
+        68% {
+          stroke: #5b9bff;
+        }
+        72%,
+        100% {
+          stroke: #34d399;
+        }
+      }
+      @keyframes r3 {
+        0%,
+        12% {
+          stroke: #262b33;
+        }
+        17%,
+        68% {
+          stroke: #5b9bff;
+        }
+        72%,
+        100% {
+          stroke: #34d399;
+        }
+      }
+      @keyframes r4 {
+        0%,
+        38% {
+          stroke: #262b33;
+        }
+        43%,
+        68% {
+          stroke: #5b9bff;
+        }
+        72%,
+        100% {
+          stroke: #34d399;
+        }
+      }
+      @keyframes r5 {
+        0%,
+        41% {
+          stroke: #262b33;
+        }
+        46%,
+        68% {
+          stroke: #5b9bff;
+        }
+        72%,
+        100% {
+          stroke: #34d399;
+        }
+      }
+      @keyframes r6 {
+        0%,
+        44% {
+          stroke: #262b33;
+        }
+        49%,
+        68% {
+          stroke: #5b9bff;
+        }
+        72%,
+        100% {
+          stroke: #34d399;
+        }
+      }
+      @keyframes r7 {
+        0%,
+        47% {
+          stroke: #262b33;
+        }
+        52%,
+        68% {
+          stroke: #5b9bff;
+        }
+        72%,
+        100% {
+          stroke: #34d399;
+        }
+      }
+      @keyframes p0 {
+        0%,
+        0% {
+          opacity: 1;
+        }
+        0%,
+        20% {
+          opacity: 1;
+        }
+        20.1%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes p1 {
+        0%,
+        19.9% {
+          opacity: 0;
+        }
+        20%,
+        35% {
+          opacity: 1;
+        }
+        35.1%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes p2 {
+        0%,
+        34.9% {
+          opacity: 0;
+        }
+        35%,
+        55% {
+          opacity: 1;
+        }
+        55.1%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes p3 {
+        0%,
+        54.9% {
+          opacity: 0;
+        }
+        55%,
+        70% {
+          opacity: 1;
+        }
+        70.1%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes done {
+        0%,
+        70% {
+          opacity: 0;
+        }
+        74%,
+        100% {
+          opacity: 1;
+        }
+      }
+      @keyframes s1 {
+        0%,
+        19% {
+          background: #000000;
+          color: #f8fafc;
+        }
+        20%,
+        100% {
+          background: #34d399;
+          color: #000000;
+        }
+      }
+      @keyframes s2 {
+        0%,
+        35% {
+          background: #000000;
+          color: #9aa4b2;
+        }
+        36%,
+        54% {
+          background: #000000;
+          color: #f8fafc;
+        }
+        55%,
+        100% {
+          background: #34d399;
+          color: #000000;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+        }
+      }
+      body {
+        background: #2a2d33;
+        padding: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 24px;
+        font-family: Inter, sans-serif;
+        color: #fff;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        margin-bottom: 8px;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <figure>
+      <figcaption>Standby</figcaption>
+      <div
+        style="
+          position: relative;
+          width: 320px;
+          height: 240px;
+          overflow: hidden;
+          background: #000000;
+          font-family: Inter, sans-serif;
+          font-variant-numeric: tabular-nums;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 11px;
+            width: 140px;
+            height: 18px;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Aunex Sense
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 176px;
+            top: 12px;
+            width: 128px;
+            height: 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #9aa4b2;
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Online
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 40px;
+            width: 320px;
+            height: 1px;
+            box-sizing: border-box;
+            background: #262b33;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 70px;
+            width: 288px;
+            height: 110px;
+            box-sizing: border-box;
+            font-size: 88px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #f8fafc;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          08:02
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 188px;
+            width: 288px;
+            height: 21px;
+            box-sizing: border-box;
+            font-size: 17px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #9aa4b2;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Sabtu, 26 Desember 2026
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Memindai</figcaption>
+      <div
+        style="
+          position: relative;
+          width: 320px;
+          height: 240px;
+          overflow: hidden;
+          background: #000000;
+          font-family: Inter, sans-serif;
+          font-variant-numeric: tabular-nums;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 11px;
+            width: 140px;
+            height: 18px;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Aunex Sense
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 176px;
+            top: 12px;
+            width: 128px;
+            height: 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #9aa4b2;
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Online
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 40px;
+            width: 320px;
+            height: 1px;
+            box-sizing: border-box;
+            background: #262b33;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 108px;
+            top: 62px;
+            width: 104px;
+            height: 104px;
+            box-sizing: border-box;
+            border: 3px solid #262b33;
+            border-radius: 52px;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 108px;
+            top: 62px;
+            width: 104px;
+            height: 104px;
+            box-sizing: border-box;
+            border: 4px solid transparent;
+            border-top-color: #5b9bff;
+            border-radius: 52px;
+            animation: spin 0.9s linear infinite;
+          "
+        ></div>
+        <svg
+          aria-hidden="true"
+          style="position: absolute; left: 130px; top: 84px"
+          width="60"
+          height="60"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#F8FAFC"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M5 8a8 8 0 0 1 14 0M4 13a8 8 0 0 1 16 0v2M8 19c-1-2-1-4-1-6a5 5 0 0 1 10 0v3M10 21c-1-3-1-5-1-8a3 3 0 0 1 6 0c0 3 0 5 1 7M12 13c0 3 0 6 1 8"
+          />
+        </svg>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 186px;
+            width: 288px;
+            height: 32px;
+            box-sizing: border-box;
+            font-size: 26px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Memindai
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Konfirmasi</figcaption>
+      <div
+        style="
+          position: relative;
+          width: 320px;
+          height: 240px;
+          overflow: hidden;
+          background: #000000;
+          font-family: Inter, sans-serif;
+          font-variant-numeric: tabular-nums;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 11px;
+            width: 140px;
+            height: 18px;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Aunex Sense
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 176px;
+            top: 12px;
+            width: 128px;
+            height: 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #9aa4b2;
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          08:02
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 40px;
+            width: 320px;
+            height: 1px;
+            box-sizing: border-box;
+            background: #262b33;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 62px;
+            width: 288px;
+            height: 35px;
+            box-sizing: border-box;
+            font-size: 28px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Deddia Permana
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 104px;
+            width: 288px;
+            height: 20px;
+            box-sizing: border-box;
+            font-size: 16px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #9aa4b2;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          AUN.F.202509.02
+        </div>
+        <button
+          style="
+            position: absolute;
+            left: 16px;
+            top: 146px;
+            width: 140px;
+            height: 72px;
+            border-radius: 8px;
+            border: 2px solid #5b9bff;
+            background: #5b9bff;
+            color: #000000;
+            font:
+              600 23px Inter,
+              sans-serif;
+            animation: glow 1.2s ease-in-out infinite;
+          "
+        >
+          Masuk</button
+        ><button
+          style="
+            position: absolute;
+            left: 164px;
+            top: 146px;
+            width: 140px;
+            height: 72px;
+            border-radius: 8px;
+            border: 2px solid #262b33;
+            background: #111418;
+            color: #f8fafc;
+            font:
+              600 23px Inter,
+              sans-serif;
+          "
+        >
+          Pulang
+        </button>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Berhasil Masuk</figcaption>
+      <div
+        style="
+          position: relative;
+          width: 320px;
+          height: 240px;
+          overflow: hidden;
+          background: #000000;
+          font-family: Inter, sans-serif;
+          font-variant-numeric: tabular-nums;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 11px;
+            width: 140px;
+            height: 18px;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Aunex Sense
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 176px;
+            top: 12px;
+            width: 128px;
+            height: 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #9aa4b2;
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Online
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 40px;
+            width: 320px;
+            height: 1px;
+            box-sizing: border-box;
+            background: #262b33;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 0px;
+            width: 320px;
+            height: 240px;
+            box-sizing: border-box;
+            animation: prof 4.5s ease-out infinite;
+          "
+        >
+          <div
+            style="
+              position: absolute;
+              left: 24px;
+              top: 66px;
+              width: 46px;
+              height: 46px;
+              box-sizing: border-box;
+              border-radius: 23px;
+              background: #34d399;
+              color: #000000;
+              font-size: 17px;
+              font-weight: 600;
+              line-height: 46px;
+              text-align: center;
+            "
+          >
+            DP
+          </div>
+          <div
+            style="
+              position: absolute;
+              left: 82px;
+              top: 66px;
+              width: 226px;
+              height: 26px;
+              box-sizing: border-box;
+              font-size: 21px;
+              line-height: 1.25;
+              font-weight: 600;
+              color: #f8fafc;
+              text-align: left;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            Deddia Permana
+          </div>
+          <div
+            style="
+              position: absolute;
+              left: 82px;
+              top: 96px;
+              width: 226px;
+              height: 18px;
+              box-sizing: border-box;
+              font-size: 14px;
+              line-height: 1.25;
+              font-weight: 500;
+              color: #9aa4b2;
+              text-align: left;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            AUN.F.202509.02
+          </div>
+          <div
+            style="
+              position: absolute;
+              left: 16px;
+              top: 138px;
+              width: 288px;
+              height: 20px;
+              box-sizing: border-box;
+              font-size: 16px;
+              line-height: 1.25;
+              font-weight: 500;
+              color: #9aa4b2;
+              text-align: center;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            Masuk
+          </div>
+          <div
+            style="
+              position: absolute;
+              left: 16px;
+              top: 160px;
+              width: 288px;
+              height: 60px;
+              box-sizing: border-box;
+              font-size: 48px;
+              line-height: 1.25;
+              font-weight: 600;
+              color: #34d399;
+              text-align: center;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            08:02
+          </div>
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 41px;
+            width: 320px;
+            height: 199px;
+            box-sizing: border-box;
+            background: #000000;
+            opacity: 0;
+            animation: chk 4.5s ease-out infinite;
+          "
+        >
+          <svg
+            aria-hidden="true"
+            style="position: absolute; left: 112px; top: 36px"
+            width="96"
+            height="96"
+            viewBox="0 0 88 88"
+            fill="none"
+            stroke="#34D399"
+            stroke-width="5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="44" cy="44" r="40" />
+            <path
+              d="M26 45l13 13 24-27"
+              stroke-dasharray="60"
+              style="animation: draw 4.5s ease-out infinite"
+            />
+          </svg>
+          <div
+            style="
+              position: absolute;
+              left: 16px;
+              top: 146px;
+              width: 288px;
+              height: 29px;
+              box-sizing: border-box;
+              font-size: 23px;
+              line-height: 1.25;
+              font-weight: 600;
+              color: #f8fafc;
+              text-align: center;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            Berhasil Masuk
+          </div>
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Berhasil Pulang (Offline)</figcaption>
+      <div
+        style="
+          position: relative;
+          width: 320px;
+          height: 240px;
+          overflow: hidden;
+          background: #000000;
+          font-family: Inter, sans-serif;
+          font-variant-numeric: tabular-nums;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 11px;
+            width: 140px;
+            height: 18px;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Aunex Sense
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 176px;
+            top: 12px;
+            width: 128px;
+            height: 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #fbbf24;
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Offline · 3
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 40px;
+            width: 320px;
+            height: 1px;
+            box-sizing: border-box;
+            background: #262b33;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 0px;
+            width: 320px;
+            height: 240px;
+            box-sizing: border-box;
+            animation: prof 4.5s ease-out infinite;
+          "
+        >
+          <div
+            style="
+              position: absolute;
+              left: 24px;
+              top: 66px;
+              width: 46px;
+              height: 46px;
+              box-sizing: border-box;
+              border-radius: 23px;
+              background: #5b9bff;
+              color: #000000;
+              font-size: 17px;
+              font-weight: 600;
+              line-height: 46px;
+              text-align: center;
+            "
+          >
+            DP
+          </div>
+          <div
+            style="
+              position: absolute;
+              left: 82px;
+              top: 66px;
+              width: 226px;
+              height: 26px;
+              box-sizing: border-box;
+              font-size: 21px;
+              line-height: 1.25;
+              font-weight: 600;
+              color: #f8fafc;
+              text-align: left;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            Deddia Permana
+          </div>
+          <div
+            style="
+              position: absolute;
+              left: 82px;
+              top: 96px;
+              width: 226px;
+              height: 18px;
+              box-sizing: border-box;
+              font-size: 14px;
+              line-height: 1.25;
+              font-weight: 500;
+              color: #9aa4b2;
+              text-align: left;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            AUN.F.202509.02
+          </div>
+          <div
+            style="
+              position: absolute;
+              left: 16px;
+              top: 138px;
+              width: 288px;
+              height: 20px;
+              box-sizing: border-box;
+              font-size: 16px;
+              line-height: 1.25;
+              font-weight: 500;
+              color: #9aa4b2;
+              text-align: center;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            Pulang
+          </div>
+          <div
+            style="
+              position: absolute;
+              left: 16px;
+              top: 160px;
+              width: 288px;
+              height: 60px;
+              box-sizing: border-box;
+              font-size: 48px;
+              line-height: 1.25;
+              font-weight: 600;
+              color: #5b9bff;
+              text-align: center;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            17:06
+          </div>
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 41px;
+            width: 320px;
+            height: 199px;
+            box-sizing: border-box;
+            background: #000000;
+            opacity: 0;
+            animation: chk 4.5s ease-out infinite;
+          "
+        >
+          <svg
+            aria-hidden="true"
+            style="position: absolute; left: 112px; top: 36px"
+            width="96"
+            height="96"
+            viewBox="0 0 88 88"
+            fill="none"
+            stroke="#5B9BFF"
+            stroke-width="5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="44" cy="44" r="40" />
+            <path
+              d="M26 45l13 13 24-27"
+              stroke-dasharray="60"
+              style="animation: draw 4.5s ease-out infinite"
+            />
+          </svg>
+          <div
+            style="
+              position: absolute;
+              left: 16px;
+              top: 146px;
+              width: 288px;
+              height: 29px;
+              box-sizing: border-box;
+              font-size: 23px;
+              line-height: 1.25;
+              font-weight: 600;
+              color: #f8fafc;
+              text-align: center;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            Berhasil Pulang
+          </div>
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Sudah Tercatat</figcaption>
+      <div
+        style="
+          position: relative;
+          width: 320px;
+          height: 240px;
+          overflow: hidden;
+          background: #000000;
+          font-family: Inter, sans-serif;
+          font-variant-numeric: tabular-nums;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 11px;
+            width: 140px;
+            height: 18px;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Aunex Sense
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 176px;
+            top: 12px;
+            width: 128px;
+            height: 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #9aa4b2;
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Online
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 40px;
+            width: 320px;
+            height: 1px;
+            box-sizing: border-box;
+            background: #262b33;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 120px;
+            top: 68px;
+            width: 80px;
+            height: 80px;
+            box-sizing: border-box;
+            border: 3px solid #fbbf24;
+            border-radius: 40px;
+            animation: ripple 1.6s ease-out infinite;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 120px;
+            top: 68px;
+            width: 80px;
+            height: 80px;
+            box-sizing: border-box;
+            border: 3px solid #fbbf24;
+            border-radius: 40px;
+            animation: pop 0.45s ease-out both;
+          "
+        ></div>
+        <svg
+          aria-hidden="true"
+          style="
+            position: absolute;
+            left: 138px;
+            top: 86px;
+            animation: pop 0.45s ease-out both;
+          "
+          width="44"
+          height="44"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#FBBF24"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 6v8M12 18v.1" />
+        </svg>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 166px;
+            width: 288px;
+            height: 30px;
+            box-sizing: border-box;
+            font-size: 24px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Sudah Tercatat
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Gagal Scan</figcaption>
+      <div
+        style="
+          position: relative;
+          width: 320px;
+          height: 240px;
+          overflow: hidden;
+          background: #000000;
+          font-family: Inter, sans-serif;
+          font-variant-numeric: tabular-nums;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 11px;
+            width: 140px;
+            height: 18px;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Aunex Sense
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 176px;
+            top: 12px;
+            width: 128px;
+            height: 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #9aa4b2;
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Online
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 40px;
+            width: 320px;
+            height: 1px;
+            box-sizing: border-box;
+            background: #262b33;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 0px;
+            width: 320px;
+            height: 240px;
+            box-sizing: border-box;
+            animation: shake 0.5s ease-in-out 2;
+          "
+        >
+          <div
+            style="
+              position: absolute;
+              left: 120px;
+              top: 68px;
+              width: 80px;
+              height: 80px;
+              box-sizing: border-box;
+              border: 3px solid #f87171;
+              border-radius: 40px;
+            "
+          ></div>
+          <svg
+            aria-hidden="true"
+            style="position: absolute; left: 138px; top: 86px"
+            width="44"
+            height="44"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#F87171"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M7 7l10 10M17 7L7 17" />
+          </svg>
+          <div
+            style="
+              position: absolute;
+              left: 16px;
+              top: 166px;
+              width: 288px;
+              height: 30px;
+              box-sizing: border-box;
+              font-size: 24px;
+              line-height: 1.25;
+              font-weight: 600;
+              color: #f8fafc;
+              text-align: center;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            "
+          >
+            Gagal Scan
+          </div>
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Enroll</figcaption>
+      <div
+        style="
+          position: relative;
+          width: 320px;
+          height: 240px;
+          overflow: hidden;
+          background: #000000;
+          font-family: Inter, sans-serif;
+          font-variant-numeric: tabular-nums;
+        "
+      >
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 11px;
+            width: 140px;
+            height: 18px;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Aunex Sense
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 176px;
+            top: 12px;
+            width: 128px;
+            height: 16px;
+            box-sizing: border-box;
+            font-size: 13px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #5b9bff;
+            text-align: right;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Admin
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 0px;
+            top: 40px;
+            width: 320px;
+            height: 1px;
+            box-sizing: border-box;
+            background: #262b33;
+          "
+        ></div>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 47px;
+            width: 288px;
+            height: 20px;
+            box-sizing: border-box;
+            font-size: 16px;
+            line-height: 1.25;
+            font-weight: 500;
+            color: #9aa4b2;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          "
+        >
+          Deddia Permana
+        </div>
+        <svg
+          role="img"
+          aria-label="Sidik jari"
+          style="position: absolute; left: 112px; top: 76px"
+          width="96"
+          height="96"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#34D399"
+          stroke-width="1.3"
+          stroke-linecap="round"
+        >
+          <path
+            d="M11.9 11.5c0 3 .3 5.6 1.4 8"
+            style="animation: r0 8s linear infinite"
+          />
+          <path
+            d="M9 12.5a3 3 0 0 1 6 0c0 2.5.2 4.6 1 6.5"
+            style="animation: r1 8s linear infinite"
+          />
+          <path
+            d="M9 14.5c.1 2.5.6 4.6 1.6 6.5"
+            style="animation: r2 8s linear infinite"
+          />
+          <path
+            d="M7 17c-.7-1.6-1-3-1-4.8a6 6 0 0 1 12 0v1.3"
+            style="animation: r3 8s linear infinite"
+          />
+          <path
+            d="M18 16c0 1 .2 2 .5 2.8"
+            style="animation: r4 8s linear infinite"
+          />
+          <path
+            d="M6.8 20c-.6-.8-1.1-1.7-1.5-2.6"
+            style="animation: r5 8s linear infinite"
+          />
+          <path
+            d="M4 15c-.4-1-.6-2-.6-3a8.6 8.6 0 0 1 4-7.2"
+            style="animation: r6 8s linear infinite"
+          />
+          <path
+            d="M9.5 3.8a8.6 8.6 0 0 1 11.1 8.2c0 1.1-.1 2-.2 2.6"
+            style="animation: r7 8s linear infinite"
+          />
+        </svg>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 190px;
+            width: 288px;
+            height: 28px;
+            box-sizing: border-box;
+            font-size: 22px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            opacity: 0;
+            animation: p0 8s linear infinite;
+          "
+        >
+          Tempelkan Jari
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 190px;
+            width: 288px;
+            height: 28px;
+            box-sizing: border-box;
+            font-size: 22px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            opacity: 0;
+            animation: p1 8s linear infinite;
+          "
+        >
+          Lepaskan Jari
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 190px;
+            width: 288px;
+            height: 28px;
+            box-sizing: border-box;
+            font-size: 22px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            opacity: 0;
+            animation: p2 8s linear infinite;
+          "
+        >
+          Tempelkan Lagi
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 190px;
+            width: 288px;
+            height: 28px;
+            box-sizing: border-box;
+            font-size: 22px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #f8fafc;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            opacity: 0;
+            animation: p3 8s linear infinite;
+          "
+        >
+          Lepaskan Jari
+        </div>
+        <div
+          style="
+            position: absolute;
+            left: 16px;
+            top: 190px;
+            width: 288px;
+            height: 28px;
+            box-sizing: border-box;
+            font-size: 22px;
+            line-height: 1.25;
+            font-weight: 600;
+            color: #34d399;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            animation: done 8s linear infinite;
+          "
+        >
+          Sidik Jari Terdaftar
+        </div>
+      </div>
+    </figure>
+  </body>
+</html>

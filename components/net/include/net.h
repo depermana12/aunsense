@@ -14,6 +14,8 @@ typedef struct {
 
 esp_err_t net_init(void);
 void net_kick(void); // wake the sync task now (after a punch, provisioning, boot)
+void net_kick_queue(void); // send queued reports/events without fetching roster
+bool net_take_full_sync_request(void);
 net_status_t net_status(void);
 void net_refresh_ui_status(void);
 

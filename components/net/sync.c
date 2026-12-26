@@ -4,6 +4,7 @@
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "roster.h"
@@ -19,11 +20,17 @@
 #define MAX_BODY (256 * 1024)
 #define TOKEN_RETRY_MS (15 * 60 * 1000u)
 #define BACKOFF_MAX_MS (5 * 60 * 1000u)
+#define SYNC_INTERVAL_MS (5 * 60 * 1000u)
+#define REPORT_RETRY_INITIAL_MS (30 * 1000u)
+#define REPORT_BACKOFF_MAX_MS (15 * 60 * 1000u)
 
 enum { CYCLE_OK = 0, CYCLE_RETRYABLE = 1, CYCLE_BAD_REQUEST = 2, CYCLE_TOKEN = 3 };
 
 typedef struct {
   esp_err_t err;
+  int sock_errno;
+  int tls_code;
+  int tls_flags;
   int status;
   char *body;
   int retry_after; // seconds, -1 if absent/unparseable
@@ -31,7 +38,126 @@ typedef struct {
 
 static roster_entry_t *s_cand;
 static event_t *s_pending;
+static report_t *s_ready_reports;
 static int s_batch;
+enum { MAX_REPORT_RETRIES = 128 };
+typedef struct {
+  uint16_t slot;
+  uint8_t action;
+  bool used;
+  char employee_id[65];
+  uint32_t backoff_ms;
+  int64_t retry_at_us;
+} report_retry_t;
+static report_retry_t *s_report_retries;
+
+static report_retry_t *report_retry_state(const report_t *rep, bool create) {
+  report_retry_t *empty = NULL;
+  for (int i = 0; i < MAX_REPORT_RETRIES; i++) {
+    report_retry_t *state = &s_report_retries[i];
+    if (state->used && state->slot == rep->slot &&
+        state->action == rep->action &&
+        strcmp(state->employee_id, rep->employee_id) == 0)
+      return state;
+    if (!state->used && !empty)
+      empty = state;
+  }
+  if (!create || !empty)
+    return NULL;
+  memset(empty, 0, sizeof(*empty));
+  empty->used = true;
+  empty->slot = rep->slot;
+  empty->action = rep->action;
+  strncpy(empty->employee_id, rep->employee_id, sizeof(empty->employee_id) - 1);
+  return empty;
+}
+
+static void report_clear_retry(const report_t *rep) {
+  report_retry_t *state = report_retry_state(rep, false);
+  if (state)
+    memset(state, 0, sizeof(*state));
+}
+
+static void report_schedule_retry(const report_t *rep) {
+  report_retry_t *state = report_retry_state(rep, true);
+  if (!state) {
+    ESP_LOGE(TAG, "report retry table full for slot=%u", rep->slot);
+    return;
+  }
+  state->backoff_ms = state->backoff_ms
+                          ? state->backoff_ms * 2
+                          : REPORT_RETRY_INITIAL_MS;
+  if (state->backoff_ms > REPORT_BACKOFF_MAX_MS)
+    state->backoff_ms = REPORT_BACKOFF_MAX_MS;
+  state->retry_at_us = esp_timer_get_time() + (int64_t)state->backoff_ms * 1000;
+  ESP_LOGW(TAG, "report slot=%u action=%s retry in %lu ms", rep->slot,
+           rep->action == REPORT_ENROLLED ? "enrolled" : "deleted",
+           (unsigned long)state->backoff_ms);
+}
+
+static uint32_t report_wait_ms(void) {
+  int64_t now = esp_timer_get_time();
+  int64_t earliest = INT64_MAX;
+  for (int i = 0; i < MAX_REPORT_RETRIES; i++) {
+    report_retry_t *state = &s_report_retries[i];
+    if (state->used && state->retry_at_us && state->retry_at_us < earliest)
+      earliest = state->retry_at_us;
+  }
+  if (earliest == INT64_MAX)
+    return UINT32_MAX;
+  int64_t remain_us = earliest - now;
+  if (remain_us <= 0)
+    return 0;
+  uint64_t remain_ms = ((uint64_t)remain_us + 999) / 1000;
+  return remain_ms > UINT32_MAX ? UINT32_MAX : (uint32_t)remain_ms;
+}
+
+static void capture_transport_error(esp_http_client_handle_t client,
+                                    http_result_t *res) {
+  res->sock_errno = esp_http_client_get_errno(client);
+  esp_http_client_get_and_clear_last_tls_error(client, &res->tls_code,
+                                               &res->tls_flags);
+}
+
+static void log_transport_error(const char *what, const http_result_t *res) {
+  ESP_LOGW(TAG,
+           "%s network error: err=%s(0x%x) errno=%d tls_code=0x%x "
+           "cert_flags=0x%x http_status=%d",
+           what, esp_err_to_name(res->err), (unsigned int)res->err,
+           res->sock_errno, res->tls_code, res->tls_flags, res->status);
+}
+
+static void log_response_error(const char *what, const http_result_t *res) {
+  ESP_LOGW(TAG, "%s response body error: err=%s(0x%x) http_status=%d",
+           what, esp_err_to_name(res->err), (unsigned int)res->err,
+           res->status);
+}
+
+static void log_report_http_error(const report_t *rep,
+                                  const http_result_t *res) {
+  char excerpt[256] = {0};
+  const char *src = res->body ? res->body : "";
+  const char *token = net_device_token();
+  size_t token_len = token ? strlen(token) : 0;
+  size_t in = 0, out = 0;
+  while (src[in] && in < 200 && out + 1 < sizeof(excerpt)) {
+    if (token_len && strncmp(src + in, token, token_len) == 0) {
+      static const char redacted[] = "[redacted]";
+      size_t n = sizeof(redacted) - 1;
+      if (out + n >= sizeof(excerpt))
+        break;
+      memcpy(excerpt + out, redacted, n);
+      out += n;
+      in += token_len;
+    } else {
+      excerpt[out++] = src[in++];
+    }
+  }
+  excerpt[out] = '\0';
+  ESP_LOGW(TAG, "report slot=%u action=%s success=%u status=%d response=%s",
+           rep->slot, rep->action == REPORT_ENROLLED ? "enrolled" : "deleted",
+           rep->success, res->status, excerpt);
+}
 
 static void sleep_retry_after(const http_result_t *res) {
   int sec = res->retry_after;
@@ -48,6 +174,7 @@ static void http_once(const char *method, const char *path, const char *body,
                       http_result_t *res) {
   memset(res, 0, sizeof(*res));
   res->retry_after = -1;
+  res->sock_errno = -1;
   char url[256];
   snprintf(url, sizeof(url), "%s%s", BASE_URL, path);
   const char *token = net_device_token();
@@ -73,15 +200,26 @@ static void http_once(const char *method, const char *path, const char *body,
   }
 
   esp_err_t err = esp_http_client_open(client, 0);
-  if (err == ESP_OK)
-    err = esp_http_client_fetch_headers(client);
   if (err != ESP_OK) {
     res->err = err;
+    capture_transport_error(client, res);
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
     return;
   }
-  res->status = esp_http_client_get_status_code(client);
+  // fetch_headers returns Content-Length (282 here), not ESP_OK, and caches
+  // any body bytes delivered alongside the headers for esp_http_client_read.
+  int64_t content_length = esp_http_client_fetch_headers(client);
+  int status = esp_http_client_get_status_code(client);
+  if (status > 0)
+    res->status = status;
+  if (content_length < 0) {
+    res->err = content_length == -ESP_FAIL ? ESP_FAIL : (esp_err_t)-content_length;
+    capture_transport_error(client, res);
+    esp_http_client_close(client);
+    esp_http_client_cleanup(client);
+    return;
+  }
   char *ra = NULL;
   if (esp_http_client_get_header(client, "Retry-After", &ra) == ESP_OK && ra) {
     int v = atoi(ra);
@@ -101,13 +239,15 @@ static void http_once(const char *method, const char *path, const char *body,
   while (1) {
     int n = esp_http_client_read(client, chunk, sizeof(chunk));
     if (n < 0) {
-      res->err = ESP_ERR_HTTP_READ_TIMEOUT;
+      res->err = (esp_err_t)-n;
+      capture_transport_error(client, res);
       break;
     }
     if (n == 0)
       break;
     if (len + (size_t)n + 1 > MAX_BODY) {
       res->err = ESP_ERR_NO_MEM;
+      capture_transport_error(client, res);
       break;
     }
     if (len + (size_t)n + 1 > cap) {
@@ -115,6 +255,7 @@ static void http_once(const char *method, const char *path, const char *body,
       char *grown = realloc(buf, cap);
       if (!grown) {
         res->err = ESP_ERR_NO_MEM;
+        capture_transport_error(client, res);
         break;
       }
       buf = grown;
@@ -155,10 +296,31 @@ static int handle_401(http_result_t *res, const char *what) {
 }
 
 static int sync_reports(void) {
-  report_t reps[16];
-  int n = report_ready(reps, 16);
+  int n = report_ready(s_ready_reports, MAX_REPORT_RETRIES);
+  for (int i = 0; i < MAX_REPORT_RETRIES; i++) {
+    report_retry_t *state = &s_report_retries[i];
+    if (!state->used)
+      continue;
+    bool found = false;
+    for (int j = 0; j < n; j++) {
+      report_t *rep = &s_ready_reports[j];
+      if (state->slot == rep->slot && state->action == rep->action &&
+          strcmp(state->employee_id, rep->employee_id) == 0) {
+        found = true;
+        break;
+      }
+    }
+    if (!found)
+      memset(state, 0, sizeof(*state));
+  }
+  if (n == 0)
+    return CYCLE_OK;
+  int64_t now = esp_timer_get_time();
   for (int i = 0; i < n; i++) {
-    report_t *rep = &reps[i];
+    report_t *rep = &s_ready_reports[i];
+    report_retry_t *state = report_retry_state(rep, false);
+    if (state && state->retry_at_us > now)
+      continue;
     char path[96];
     snprintf(path, sizeof(path), "/api/device/v1/enrollments/%u/result", rep->slot);
     cJSON *root = cJSON_CreateObject();
@@ -168,16 +330,25 @@ static int sync_reports(void) {
     cJSON_AddBoolToObject(root, "success", rep->success != 0);
     char *body = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    if (!body)
-      return CYCLE_RETRYABLE;
+    if (!body) {
+      report_schedule_retry(rep);
+      continue;
+    }
 
     http_result_t res;
     http_request("POST", path, body, &res);
     free(body);
     if (res.err != ESP_OK && res.status == 0) {
-      ESP_LOGW(TAG, "report slot=%u network error", rep->slot);
+      log_transport_error("report POST", &res);
       free(res.body);
-      return CYCLE_RETRYABLE;
+      report_schedule_retry(rep);
+      continue;
+    }
+    if (res.err != ESP_OK) {
+      log_response_error("report POST", &res);
+      free(res.body);
+      report_schedule_retry(rep);
+      continue;
     }
     int tok = handle_401(&res, "report");
     if (tok >= 0) {
@@ -185,21 +356,32 @@ static int sync_reports(void) {
       return tok;
     }
     if (res.status == 200) {
-      report_remove(rep->slot, rep->employee_id, rep->action);
+      if (!report_remove(rep->slot, rep->employee_id, rep->action)) {
+        ESP_LOGW(TAG, "report slot=%u removal persistence failed", rep->slot);
+        free(res.body);
+        report_schedule_retry(rep);
+        continue;
+      }
+      report_clear_retry(rep);
     } else if (res.status == 404 || res.status == 409) {
       ESP_LOGW(TAG, "report slot=%u dropped on %d; resyncing", rep->slot, res.status);
-      report_remove(rep->slot, rep->employee_id, rep->action);
+      if (report_remove(rep->slot, rep->employee_id, rep->action))
+        report_clear_retry(rep);
+      else
+        report_schedule_retry(rep);
       free(res.body);
-      return CYCLE_OK; // proceed to GET /sync now
+      continue; // proceed to GET /sync after attempting remaining reports
     } else if (res.status == 400) {
       ESP_LOGW(TAG, "report slot=%u 400: %.*s", rep->slot, 200,
                res.body ? res.body : "");
       free(res.body);
-      return CYCLE_BAD_REQUEST;
+      report_schedule_retry(rep);
+      continue;
     } else {
-      ESP_LOGW(TAG, "report slot=%u status=%d", rep->slot, res.status);
+      log_report_http_error(rep, &res);
       free(res.body);
-      return CYCLE_RETRYABLE;
+      report_schedule_retry(rep);
+      continue;
     }
     free(res.body);
   }
@@ -275,7 +457,12 @@ static int sync_roster(void) {
   http_result_t res;
   http_request("GET", "/api/device/v1/sync", NULL, &res);
   if (res.err != ESP_OK && res.status == 0) {
-    ESP_LOGW(TAG, "sync GET network error");
+    log_transport_error("sync GET", &res);
+    free(res.body);
+    return CYCLE_RETRYABLE;
+  }
+  if (res.err != ESP_OK) {
+    log_response_error("sync GET", &res);
     free(res.body);
     return CYCLE_RETRYABLE;
   }
@@ -334,6 +521,12 @@ static int upload_events_once(int *progress_out) {
   http_request("POST", "/api/device/v1/events", body, &res);
   free(body);
   if (res.err != ESP_OK && res.status == 0) {
+    log_transport_error("events POST", &res);
+    free(res.body);
+    return CYCLE_RETRYABLE;
+  }
+  if (res.err != ESP_OK) {
+    log_response_error("events POST", &res);
     free(res.body);
     return CYCLE_RETRYABLE;
   }
@@ -421,12 +614,25 @@ static int sync_cycle(void) {
   int rc = sync_reports();
   if (rc == CYCLE_TOKEN || rc == CYCLE_BAD_REQUEST)
     return rc;
-  if (rc != CYCLE_OK)
-    return rc; // retryable: next cycle resends reports first again
-  rc = sync_roster();
-  if (rc != CYCLE_OK)
-    return rc;
+  // A report has its own durable queue and retry schedule. A transient
+  // report failure must not prevent roster refresh or attendance delivery.
+  int roster_rc = sync_roster();
+  if (roster_rc != CYCLE_OK)
+    return roster_rc;
   rc = sync_events();
+  if (rc == CYCLE_OK && storage_total() > 512)
+    storage_compact();
+  if (rc == CYCLE_OK)
+    net_refresh_ui_status();
+  return rc;
+}
+
+static int sync_queue_cycle(void) {
+  int report_rc = sync_reports();
+  if (report_rc == CYCLE_TOKEN || report_rc == CYCLE_BAD_REQUEST)
+    return report_rc;
+  // Keep queued attendance moving even when an enrollment report is failing.
+  int rc = sync_events();
   if (rc == CYCLE_OK && storage_total() > 512)
     storage_compact();
   if (rc == CYCLE_OK)
@@ -458,10 +664,25 @@ static void run_one_cycle(uint32_t *backoff_ms) {
   net_refresh_ui_status();
 }
 
+static void run_queue_cycle(uint32_t *backoff_ms) {
+  int rc = sync_queue_cycle();
+  if (rc == CYCLE_OK || rc == CYCLE_TOKEN) {
+    *backoff_ms = 0;
+  } else {
+    *backoff_ms = *backoff_ms ? *backoff_ms * 2 : 5000;
+    if (*backoff_ms > BACKOFF_MAX_MS)
+      *backoff_ms = BACKOFF_MAX_MS;
+    ESP_LOGW(TAG, "queue send failed rc=%d; next retry in %lu ms", rc,
+             (unsigned long)*backoff_ms);
+  }
+  net_refresh_ui_status();
+}
+
 static void sync_task(void *arg) {
   (void)arg;
   SemaphoreHandle_t sem = net_sync_semaphore();
   uint32_t backoff_ms = 0;
+  uint32_t queue_backoff_ms = 0;
   ESP_LOGI(TAG, "sync task started");
   while (1) {
     if (net_token_is_rejected()) {
@@ -472,19 +693,43 @@ static void sync_task(void *arg) {
       if (net_token_is_rejected() || !ready_to_send())
         continue;
       run_one_cycle(&backoff_ms);
+      queue_backoff_ms = 0;
       continue;
     }
     if (!ready_to_send()) {
-      xSemaphoreTake(sem, pdMS_TO_TICKS(60000));
+      xSemaphoreTake(sem, pdMS_TO_TICKS(SYNC_INTERVAL_MS));
       drain_semaphore();
       continue;
     }
-    uint32_t wait_ms = backoff_ms ? backoff_ms : 60000;
-    xSemaphoreTake(sem, pdMS_TO_TICKS(wait_ms));
+    uint32_t cycle_wait_ms = backoff_ms ? backoff_ms : SYNC_INTERVAL_MS;
+    uint32_t report_wait = report_wait_ms();
+    uint32_t queue_wait = queue_backoff_ms ? queue_backoff_ms : SYNC_INTERVAL_MS;
+    bool report_only_timeout = report_wait < cycle_wait_ms && report_wait < queue_wait;
+    bool queue_timeout = !report_only_timeout && queue_wait < cycle_wait_ms;
+    uint32_t wait_ms = report_only_timeout ? report_wait
+                       : queue_timeout ? queue_wait
+                                       : cycle_wait_ms;
+    BaseType_t kicked = xSemaphoreTake(sem, pdMS_TO_TICKS(wait_ms));
     drain_semaphore();
     if (!ready_to_send())
       continue;
+    if (kicked == pdTRUE && !net_take_full_sync_request()) {
+      run_queue_cycle(&queue_backoff_ms);
+      continue;
+    }
+    if (kicked != pdTRUE && report_only_timeout) {
+      // Enrollment reports have a separate retry clock. A due report retry
+      // must not force an early roster GET or events POST.
+      sync_reports();
+      net_refresh_ui_status();
+      continue;
+    }
+    if (kicked != pdTRUE && queue_timeout) {
+      run_queue_cycle(&queue_backoff_ms);
+      continue;
+    }
     run_one_cycle(&backoff_ms);
+    queue_backoff_ms = 0;
   }
 }
 
@@ -493,15 +738,26 @@ void sync_task_start(void) {
                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   s_pending = heap_caps_malloc(sizeof(event_t) * 50,
                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  s_ready_reports = heap_caps_malloc(sizeof(report_t) * MAX_REPORT_RETRIES,
+                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  s_report_retries = heap_caps_calloc(MAX_REPORT_RETRIES,
+                                      sizeof(*s_report_retries),
+                                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!s_cand)
     s_cand = malloc(sizeof(roster_entry_t) * 128);
   if (!s_pending)
     s_pending = malloc(sizeof(event_t) * 50);
-  if (!s_cand || !s_pending) {
+  if (!s_ready_reports)
+    s_ready_reports = malloc(sizeof(report_t) * MAX_REPORT_RETRIES);
+  if (!s_report_retries)
+    s_report_retries = calloc(MAX_REPORT_RETRIES, sizeof(*s_report_retries));
+  if (!s_cand || !s_pending || !s_ready_reports || !s_report_retries) {
     ESP_LOGE(TAG, "sync buffers unavailable");
     return;
   }
   s_batch = 50;
-  xTaskCreate(sync_task, "sync", 6144, NULL, 5, NULL);
+  // TLS certificate parsing/verification needs more stack than the prior
+  // 6 KiB sync task allocation, especially when the CA bundle is attached.
+  xTaskCreate(sync_task, "sync", 12288, NULL, 5, NULL);
   net_kick();
 }

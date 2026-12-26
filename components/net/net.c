@@ -35,6 +35,8 @@ static SemaphoreHandle_t s_sync_sem;
 static esp_timer_handle_t s_retry_timer;
 static esp_netif_t *s_sta_netif;
 static bool s_sntp_started;
+static portMUX_TYPE s_sync_request_mux = portMUX_INITIALIZER_UNLOCKED;
+static bool s_full_sync_requested;
 
 SemaphoreHandle_t net_sync_semaphore(void) { return s_sync_sem; }
 const char *net_device_token(void) { return s_token; }
@@ -47,8 +49,24 @@ void net_set_token_rejected(bool rejected) {
 }
 
 void net_kick(void) {
+  portENTER_CRITICAL(&s_sync_request_mux);
+  s_full_sync_requested = true;
+  portEXIT_CRITICAL(&s_sync_request_mux);
   if (s_sync_sem)
     xSemaphoreGive(s_sync_sem);
+}
+
+void net_kick_queue(void) {
+  if (s_sync_sem)
+    xSemaphoreGive(s_sync_sem);
+}
+
+bool net_take_full_sync_request(void) {
+  portENTER_CRITICAL(&s_sync_request_mux);
+  bool requested = s_full_sync_requested;
+  s_full_sync_requested = false;
+  portEXIT_CRITICAL(&s_sync_request_mux);
+  return requested;
 }
 
 net_status_t net_status(void) {

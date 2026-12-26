@@ -2,6 +2,7 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "fingerprint.h"
+#include "roster.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "storage.h"
@@ -29,13 +30,19 @@ static void clock_flow(int slot) {
     fail("Waktu Belum Sinkron", "Menunggu SNTP");
     return;
   }
+  roster_entry_t entry;
+  if (!roster_find_by_slot((uint16_t)slot, &entry) ||
+      entry.status != ROSTER_ACTIVE) {
+    fail("Tidak Terdaftar", "Hubungi Admin");
+    return;
+  }
   time_t now = time(NULL);
-  ev_type_t type = storage_suggest(slot, now);
-  char name[24], hm[8];
+  ev_type_t type = storage_suggest(entry.employee_id, now);
+  char hm[8];
   struct tm t;
   localtime_r(&now, &t);
   strftime(hm, sizeof(hm), "%H:%M", &t);
-  snprintf(name, sizeof(name), "Slot %d", slot);
+  const char *name = entry.display_name;
 
   if (type == EV_NONE) {
     board_led_set(30, 20, 0);
@@ -58,10 +65,11 @@ static void clock_flow(int slot) {
     vTaskDelay(pdMS_TO_TICKS(100));
   }
 
-  if (storage_add(slot, type)) {
+  if (storage_add(entry.employee_id, (uint16_t)slot, type)) {
     board_led_set(0, 30, 0);
     ui_result(UI_OK, type == EV_IN ? "Berhasil Masuk" : "Berhasil Pulang", hm,
               name);
+    ui_set_status(false, false, storage_unsynced_count());
   } else {
     fail("Gagal Menyimpan", "Hubungi Admin");
   }
@@ -79,6 +87,8 @@ void app_main(void) {
   };
   ESP_ERROR_CHECK(gpio_config(&btn));
   ESP_ERROR_CHECK(storage_init());
+  ESP_ERROR_CHECK(roster_init());
+  ui_set_status(false, false, storage_unsynced_count());
 
   if (timekeeper_init("") != ESP_OK) {
     // Keep running: punches stay blocked until SNTP sets a valid time.

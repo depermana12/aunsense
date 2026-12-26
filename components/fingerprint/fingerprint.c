@@ -12,6 +12,7 @@
 
 static SemaphoreHandle_t s_lock;
 static int s_last_confirmation_code = -2;
+static bool s_uart_ready;
 
 static void lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_lock); }
@@ -64,9 +65,13 @@ static int xfer(const uint8_t *cmd, size_t n, uint8_t *data, size_t data_len) {
        len)
 
 esp_err_t fp_init(void) {
-  s_lock = xSemaphoreCreateMutex();
-  if (!s_lock)
-    return ESP_ERR_NO_MEM;
+  if (!s_lock) {
+    s_lock = xSemaphoreCreateMutex();
+    if (!s_lock)
+      return ESP_ERR_NO_MEM;
+  }
+  if (s_uart_ready)
+    return fp_recover();
   const uart_config_t cfg = {
       .baud_rate = 57600,
       .data_bits = UART_DATA_8_BITS,
@@ -79,8 +84,26 @@ esp_err_t fp_init(void) {
   ESP_ERROR_CHECK(uart_param_config(PORT, &cfg));
   ESP_ERROR_CHECK(uart_set_pin(PORT, PIN_FP_TX, PIN_FP_RX, UART_PIN_NO_CHANGE,
                                UART_PIN_NO_CHANGE));
+  s_uart_ready = true;
   vTaskDelay(pdMS_TO_TICKS(500)); // tunggu sensor siap
-  return CMD(NULL, 0, 0x13, 0, 0, 0, 0) == 0 ? ESP_OK : ESP_FAIL;
+  return fp_recover();
+}
+
+esp_err_t fp_recover(void) {
+  if (!s_lock || !s_uart_ready)
+    return ESP_ERR_INVALID_STATE;
+  lock();
+  esp_err_t result = ESP_FAIL;
+  for (int attempt = 0; attempt < 3; attempt++) {
+    uart_flush_input(PORT);
+    if (CMD(NULL, 0, 0x13, 0, 0, 0, 0) == 0) {
+      result = ESP_OK;
+      break;
+    }
+    vTaskDelay(pdMS_TO_TICKS(150));
+  }
+  unlock();
+  return result;
 }
 
 int fp_count(void) {
@@ -116,18 +139,33 @@ int fp_search_detected(void (*on_detected)(void)) {
 
 int fp_search(void) { return fp_search_detected(NULL); }
 
-bool fp_has(int slot) {
+fp_result_t fp_has(int slot) {
+  if (slot < 0 || slot > 127)
+    return FP_ERROR;
   lock();
-  bool ok = CMD(NULL, 0, 0x07, 1, slot >> 8, slot & 0xFF) == 0;
+  // ReadIndexTable reports occupancy independently from transport and sensor
+  // errors. Bit zero of each byte is the lowest numbered slot in that byte.
+  uint8_t table[32] = {0};
+  int code = CMD(table, sizeof(table), 0x1F, 0);
   unlock();
-  return ok;
+  if (code != 0)
+    return FP_ERROR;
+  return (table[slot / 8] & (1u << (slot % 8))) ? FP_YES : FP_NO;
 }
 
-bool fp_delete(int slot) {
+fp_result_t fp_delete(int slot) {
+  fp_result_t present = fp_has(slot);
+  if (present != FP_YES)
+    return present;
   lock();
   bool ok = CMD(NULL, 0, 0x0C, slot >> 8, slot & 0xFF) == 0;
   unlock();
-  return ok;
+  fp_result_t after = fp_has(slot);
+  if (after == FP_NO)
+    return FP_YES;
+  if (after == FP_ERROR || !ok)
+    return FP_ERROR;
+  return FP_ERROR;
 }
 
 bool fp_clear_all(void) {

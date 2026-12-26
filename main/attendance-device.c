@@ -80,7 +80,17 @@ static void process_pending_deletes(void) {
     return;
   int n = roster_pending_deletes(buf, 128);
   for (int i = 0; i < n; i++) {
-    bool ok = !fp_has(buf[i].slot) || fp_delete(buf[i].slot);
+    fp_result_t present = fp_has(buf[i].slot);
+    if (present == FP_ERROR) {
+      fp_recover();
+      continue;
+    }
+    fp_result_t deleted = present == FP_NO ? FP_NO : fp_delete(buf[i].slot);
+    if (deleted == FP_ERROR) {
+      fp_recover();
+      continue;
+    }
+    bool ok = true; // confirmed absent, either before or after deletion
     if (!report_exists(buf[i].slot, buf[i].employee_id))
       report_add(buf[i].slot, buf[i].employee_id, REPORT_DELETED, ok);
     ESP_LOGI(TAG, "pending_delete slot=%d emp=%s ok=%d", buf[i].slot,
@@ -98,10 +108,16 @@ static void reconcile_awaiting_reports(void) {
   report_t buf[32];
   int n = report_awaiting(buf, 32);
   for (int i = 0; i < n; i++) {
-    bool ok = buf[i].action == REPORT_ENROLLED ? fp_has(buf[i].slot)
-                                               : !fp_has(buf[i].slot);
-    report_finish(buf[i].slot, buf[i].action, ok);
-    ESP_LOGI(TAG, "reconciled awaiting report slot=%d ok=%d", buf[i].slot, ok);
+    fp_result_t present = fp_has(buf[i].slot);
+    if (present == FP_ERROR) {
+      fp_recover();
+      continue;
+    }
+    bool ok = buf[i].action == REPORT_ENROLLED ? present == FP_YES
+                                                : present == FP_NO;
+    if (report_finish(buf[i].slot, buf[i].action, ok))
+      ESP_LOGI(TAG, "reconciled awaiting report slot=%d ok=%d", buf[i].slot,
+               ok);
   }
 }
 
@@ -112,14 +128,19 @@ static bool check_missing_active_templates(roster_entry_t *first_missing) {
   uint32_t v = roster_version();
   if (v == seen_version)
     return false;
-  seen_version = v;
   roster_entry_t *buf = entries_scratch();
   if (!buf)
     return false;
   int n = roster_active(buf, 128);
   bool any = false;
+  bool sensor_error = false;
   for (int i = 0; i < n; i++) {
-    if (!fp_has(buf[i].slot)) {
+    fp_result_t present = fp_has(buf[i].slot);
+    if (present == FP_ERROR) {
+      sensor_error = true;
+      continue;
+    }
+    if (present == FP_NO) {
       ESP_LOGW(TAG,
                "active template missing slot=%d emp=%s; recovery: revoke + "
                "reassign in Aunex",
@@ -129,16 +150,29 @@ static bool check_missing_active_templates(roster_entry_t *first_missing) {
       any = true;
     }
   }
+  if (sensor_error) {
+    fp_recover();
+    return false;
+  }
+  seen_version = v;
   return any;
 }
 
-static bool any_active_admin_template(void) {
+static bool any_active_admin_template(bool *sensor_error) {
+  *sensor_error = false;
   roster_entry_t *buf = entries_scratch();
   if (!buf)
     return false;
   int n = roster_active(buf, 128);
   for (int i = 0; i < n; i++) {
-    if (buf[i].is_admin && fp_has(buf[i].slot))
+    if (!buf[i].is_admin)
+      continue;
+    fp_result_t present = fp_has(buf[i].slot);
+    if (present == FP_ERROR) {
+      *sensor_error = true;
+      continue;
+    }
+    if (present == FP_YES)
       return true;
   }
   return false;
@@ -148,7 +182,11 @@ static bool any_active_admin_template(void) {
 // (cleared/replaced sensor must not lock us out), while an admin is
 // pending_enroll. In bootstrap only pending admin rows are listed.
 static bool enrollment_bootstrapping(void) {
-  return !any_active_admin_template() && roster_has_pending_admin();
+  bool sensor_error = false;
+  bool active_admin = any_active_admin_template(&sensor_error);
+  if (sensor_error)
+    fp_recover();
+  return !sensor_error && !active_admin && roster_has_pending_admin();
 }
 
 static bool admin_gate(void) {
@@ -159,6 +197,12 @@ static bool admin_gate(void) {
       return false;
     }
     int id = fp_search();
+    if (id == -2) {
+      fp_recover();
+      fail("Sensor Error", "Coba Lagi");
+      vTaskDelay(pdMS_TO_TICKS(HOLD_ADMIN_ERROR_MS));
+      return false;
+    }
     if (id >= 0) {
       roster_entry_t entry;
       if (roster_find_by_slot((uint16_t)id, &entry) && entry.is_admin &&
@@ -242,9 +286,19 @@ static void enrollment_menu(void) {
     // ready) before it can be sent. A reboot in between is reconciled at
     // boot by probing the sensor. Rows with a queued report are excluded
     // from the next listing.
-    report_begin_enroll(e->slot, e->employee_id);
-    if (fp_has(e->slot))
-      fp_delete(e->slot); // stale template at the server-assigned slot
+    fp_result_t present = fp_has(e->slot);
+    if (present == FP_ERROR ||
+        (present == FP_YES && fp_delete(e->slot) != FP_YES)) {
+      fp_recover();
+      fail("Sensor Error", "Enrollment Ditunda");
+      vTaskDelay(pdMS_TO_TICKS(HOLD_ENROLL_RESULT_MS));
+      continue;
+    }
+    if (!report_begin_enroll(e->slot, e->employee_id)) {
+      fail("Gagal Menyimpan", "Coba Lagi");
+      vTaskDelay(pdMS_TO_TICKS(HOLD_ENROLL_RESULT_MS));
+      continue;
+    }
     s_enrolling_name = e->display_name;
     bool ok = fp_enroll_with_events(e->slot, enroll_say, enroll_event);
     report_finish(e->slot, REPORT_ENROLLED, ok);
@@ -326,15 +380,25 @@ void app_main(void) {
     // Keep running: punches stay blocked until SNTP sets a valid time.
     ESP_LOGW(TAG, "RTC invalid at boot; waiting for SNTP");
   }
-  if (fp_init() != ESP_OK) {
+  bool sensor_ready = fp_init() == ESP_OK;
+  if (!sensor_ready) {
     fail("Sensor Error", "Periksa Kabel AS608");
-    return;
   }
-  reconcile_awaiting_reports();
   ESP_ERROR_CHECK(net_init());
 
   while (1) {
     board_led_set(0, 0, 0);
+    if (!sensor_ready) {
+      if (fp_recover() == ESP_OK) {
+        sensor_ready = true;
+        reconcile_awaiting_reports();
+      } else {
+        fail("Sensor Error", "Reconectando AS608");
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        continue;
+      }
+    }
+    reconcile_awaiting_reports();
     process_pending_deletes();
 
     roster_entry_t missing;
@@ -365,8 +429,16 @@ void app_main(void) {
         hold_start = 0;
       }
       id = fp_search_detected(ui_scanning);
+      if (id == -2) {
+        sensor_ready = fp_recover() == ESP_OK;
+        fail("Sensor Error", "Reconectando AS608");
+        vTaskDelay(pdMS_TO_TICKS(HOLD_SCAN_FAILURE_MS));
+        break;
+      }
       vTaskDelay(pdMS_TO_TICKS(100));
     }
+    if (id == -2)
+      continue;
     if (menu_opened) {
       vTaskDelay(pdMS_TO_TICKS(500));
       ui_idle();

@@ -15,7 +15,7 @@
 
 #define TAG "sync"
 #define BASE_URL "https://aunex-api.aun.co.id"
-#define FW_VERSION "0.2.0"
+#define FW_VERSION "1.0.0"
 #define MAX_BODY (256 * 1024)
 #define TOKEN_RETRY_MS (15 * 60 * 1000u)
 #define BACKOFF_MAX_MS (5 * 60 * 1000u)

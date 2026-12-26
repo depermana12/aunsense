@@ -2,6 +2,7 @@
 #include "board.h"
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -177,6 +178,7 @@ bool fp_clear_all(void) {
 
 static bool wait_finger(bool present) {
   for (int i = 0; i < 100; i++) {
+    ESP_ERROR_CHECK(esp_task_wdt_reset());
     int r = CMD(NULL, 0, 0x01);
     if (present ? r == 0 : r == 0x02)
       return true;

@@ -4,6 +4,8 @@
 #include "esp_heap_caps.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "fingerprint.h"
 #include "net.h"
 #include "roster.h"
@@ -19,6 +21,24 @@
 
 static const char *TAG = "main";
 static const char *s_enrolling_name;
+
+static const char *reset_reason_name(esp_reset_reason_t reason) {
+  switch (reason) {
+  case ESP_RST_POWERON: return "power-on";
+  case ESP_RST_EXT: return "external";
+  case ESP_RST_SW: return "software";
+  case ESP_RST_PANIC: return "panic";
+  case ESP_RST_INT_WDT: return "interrupt-watchdog";
+  case ESP_RST_TASK_WDT: return "task-watchdog";
+  case ESP_RST_WDT: return "watchdog";
+  case ESP_RST_DEEPSLEEP: return "deep-sleep";
+  case ESP_RST_BROWNOUT: return "brownout";
+  case ESP_RST_SDIO: return "sdio";
+  default: return "unknown";
+  }
+}
+
+static void watchdog_feed(void) { ESP_ERROR_CHECK(esp_task_wdt_reset()); }
 
 enum {
   HOLD_ADMIN_ERROR_MS = 1800,
@@ -64,6 +84,7 @@ static void drain_finger(void) {
   // A sensor communication/search error must not trap the UI here forever.
   // Let the next idle iteration redraw even if the finger state is unclear.
   for (int i = 0; i < 10; i++) {
+    watchdog_feed();
     int id = fp_search();
     if (id == -1 || id < -1)
       return;
@@ -192,6 +213,7 @@ static bool enrollment_bootstrapping(void) {
 static bool admin_gate(void) {
   ui_message("Tempelkan Jari Admin", "Enroll Sidik Jari");
   for (int waited = 0; waited < 300; waited++) {
+    watchdog_feed();
     if (button_input_pressed(BUTTON_PULANG)) {
       vTaskDelay(pdMS_TO_TICKS(120));
       return false;
@@ -266,6 +288,7 @@ static void enrollment_menu(void) {
         last_activity = start;
         bool sel = false;
         while (button_input_pressed(BUTTON_MASUK)) {
+          watchdog_feed();
           if (xTaskGetTickCount() - start >= pdMS_TO_TICKS(1000)) {
             sel = true;
             break;
@@ -285,6 +308,7 @@ static void enrollment_menu(void) {
         vTaskDelay(pdMS_TO_TICKS(HOLD_ENROLL_NOTICE_MS));
         return;
       }
+      watchdog_feed();
       vTaskDelay(pdMS_TO_TICKS(50));
     }
     if (!selected)
@@ -347,6 +371,7 @@ static uint32_t clock_flow(int slot) {
   board_led_set(0, 0, 30);
   ui_confirm(name, entry.employee_id, type == EV_IN);
   for (int i = 0; i < 30; i++) {
+    watchdog_feed();
     if (button_input_pressed(BUTTON_MASUK)) {
       type = EV_IN;
       break;
@@ -372,9 +397,12 @@ static uint32_t clock_flow(int slot) {
 }
 
 void app_main(void) {
+  esp_reset_reason_t reason = esp_reset_reason();
+  ESP_LOGW(TAG, "reset_reason=%s code=%d", reset_reason_name(reason), reason);
   assert(board_display_init());
   board_led_init();
   ui_init();
+  ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
 
   button_input_init();
   ESP_ERROR_CHECK(storage_init());
@@ -392,6 +420,7 @@ void app_main(void) {
 
   int matched_slot = -1;
   while (1) {
+    watchdog_feed();
     if (state == APP_STATE_SENSOR_RECOVERY) {
       if (fp_recover() != ESP_OK) {
         fail("Sensor Error", "Reconectando AS608");
@@ -421,6 +450,7 @@ void app_main(void) {
       button_hold_t enroll_hold = {0};
       button_hold_t info_hold = {0};
       while (1) {
+        watchdog_feed();
         if (button_input_held(BUTTON_PULANG, 3000, &info_hold)) {
           state = app_state_transition(state, APP_EVENT_INFO_REQUEST);
           break;

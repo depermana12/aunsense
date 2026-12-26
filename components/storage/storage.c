@@ -1,4 +1,5 @@
 #include "storage.h"
+#include "attendance_rules.h"
 #include "esp_littlefs.h"
 #include "esp_random.h"
 #include "freertos/FreeRTOS.h"
@@ -92,19 +93,20 @@ ev_type_t storage_suggest(const char *employee_id, time_t now) {
   }
   fclose(f);
   unlock();
-  if (!last.type)
-    return EV_IN;
-
-  time_t then = last.ts;
-  if (now >= then && now - then < 120)
-    return EV_NONE;
-
-  struct tm a, b;
-  localtime_r(&then, &a);
-  localtime_r(&now, &b);
-  if (a.tm_year != b.tm_year || a.tm_yday != b.tm_yday)
-    return EV_IN;
-  return last.type == EV_IN ? EV_OUT : EV_IN;
+  struct tm current_local = {0};
+  localtime_r(&now, &current_local);
+  int32_t current_day = (current_local.tm_year + 1900) * 366 +
+                        current_local.tm_yday;
+  struct tm last_local = {0};
+  time_t last_ts = (time_t)last.ts;
+  if (last.type)
+    localtime_r(&last_ts, &last_local);
+  int32_t last_day = (last_local.tm_year + 1900) * 366 + last_local.tm_yday;
+  attendance_rule_type_t suggested = attendance_rule_suggest(
+      last.type != 0,
+      last.type == EV_OUT ? ATTENDANCE_RULE_OUT : ATTENDANCE_RULE_IN,
+      last_ts, now, last_day, current_day);
+  return (ev_type_t)suggested;
 }
 
 static int count_state(int want_pending, int want_rejected) {
